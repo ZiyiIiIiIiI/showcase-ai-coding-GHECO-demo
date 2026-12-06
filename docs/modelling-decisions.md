@@ -1,0 +1,188 @@
+# Z-TRIAL cost-utility model: modelling decisions
+
+> All data and sources are fictional.
+
+This document records every modelling decision taken from the handover pack (`handover/`), with the reason and the source for each. It is the record Meve asked for ("make the choice you think is right and write down why"), and it will become the methods section of the steering-committee report. Terms follow [`GLOSSARY.md`](../GLOSSARY.md).
+
+Items marked **Provisional** rest on working assumptions awaiting confirmation in [#1](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/1). Decided on 2026-12-06.
+
+## 1. Decision problem
+
+| Element | Decision | Reason or source |
+|---|---|---|
+| Population | Adults with progressive disease Z, entering at diagnosis, aged 55 | PI's email; Z-TRIAL Table 1 |
+| Strategies | New-treatment strategy (new treatment plus standard care) against standard-care strategy | PI's email |
+| Perspective | NHS and Personal Social Services | NICE reference case |
+| Outcome | Cost per QALY gained, plus net monetary benefit | PI's email |
+| Time horizon | Lifetime, ending at age 100 (45 years) | The life table ends at age 100. The proportion still alive at 100 is reported. |
+| Discounting | 3.5% a year for costs and QALYs | NICE reference case. No 1.5% scenario: the new treatment does not restore near-full health for a long time. |
+| Price year | 2024/25 | Every cost in the parameter table is already at 2024/25 prices |
+| New treatment price | List price, no confidential discount | Only price available |
+| Cost-effectiveness thresholds | £25,000 and £35,000 per QALY | NICE's standard range for technology appraisals since the change announced on 1 December 2025, which replaced £20,000 to £30,000 |
+
+## 2. Model structure
+
+- **Type.** A cohort state-transition model with four states: Sick on new treatment, Sick off new treatment, Sicker and Dead (`handover/model-structure.png`). The allowed transitions are:
+  - Sick on → Sick off (discontinuation)
+  - Sick on → Sicker
+  - Sick off → Sicker
+  - every living state → Dead
+
+  There are no backward transitions.
+- **Starting states.** The new-treatment strategy starts everyone in Sick on new treatment. The standard-care strategy starts everyone in Sick off new treatment and never enters Sick on new treatment.
+- **Clock.** Everyone enters at diagnosis, so model time equals time since diagnosis, which is the clock of the Z-COHORT Weibull. This holds in every state, so no tunnel states are needed.
+- **Cycle length.** One month ($\Delta = 1/12$ year), giving 540 cycles. The progression hazard rises with time, and discontinuation is reported over the first year, so a short cycle is needed.
+- **Hazards are functions of time.** The progression, discontinuation and death hazards are each supplied as a function of time since diagnosis (and age, for death). A time-varying discontinuation rate or a different baseline distribution is then a change of data, not of structure. This anticipates questions 3 and 5 in #1.
+- **Single cohort.** One cohort aged 55. The SD of 9.8 years describes how patients' ages vary, not uncertainty about the mean, so age is fixed in the PSA. Modelling the age spread would need ages below 50, which the life table does not cover.
+- **Alternatives rejected.**
+  - Partitioned survival: there are no progression-free or overall survival curves for each arm, and it cannot represent discontinuation.
+  - Individual patient simulation: nothing in the decision problem needs patient differences or history dependence.
+
+## 3. Transitions
+
+### 3.1 Progression on standard care
+
+The Z-COHORT Weibull in proportional hazards form (Table 2 of the extract), with $t$ in years since diagnosis:
+
+$$h_0(t) = \lambda \gamma t^{\gamma - 1}, \qquad H_0(t) = \lambda t^{\gamma}$$
+
+with $\lambda = 0.080$ and $\gamma = 1.40$. These values reproduce the reported median time to progression (4.68 years) and the 53.3% progressed by 5 years.
+
+- Deaths were censored in the paper, so $h_0$ is the hazard of progression among people still alive (cause-specific). That is what a model with its own death transition needs, so no adjustment is made.
+- $\lambda$ is not the `scale` argument of R's `pweibull()`; that would be $\lambda^{-1/\gamma} \approx 6.08$. The hazard is coded directly from the formula above.
+- The Weibull is used for the whole 45-year horizon, well beyond Z-COHORT's 10 years of follow-up (median 3.9). Alternative distributions cannot be tested because the extract reports only the Weibull, and the Gompertz AIC was only 2.5 higher. The other models' parameters have been requested from the authors (#1, question 5). A Z-TRIAL control-arm Kaplan–Meier curve, if one exists, would be used for a visual check only (#1, question 4).
+
+### 3.2 Treatment effect
+
+The hazard ratio for progression is 0.65 (95% CI 0.48 to 0.88), from the Z-TRIAL primary analysis. It is applied to the hazard, never to a probability: $h_1(t) = \mathrm{HR} \times h_0(t)$.
+
+- **Provisional.** How the HR is applied is a model input:
+  - On-treatment application (base case): the HR applies only to people in Sick on new treatment.
+  - ITT application (scenario): the HR applies to everyone Sick in the new-treatment strategy.
+
+  See [ADR 0001](adr/0001-treatment-effect-applies-on-treatment-only.md) and #1, question 1.
+- The effect is lost at discontinuation under on-treatment application and in practice kept under ITT application. Gradual waning is not modelled.
+- The new treatment has no direct effect on mortality. It affects death only by delaying progression.
+
+### 3.3 Discontinuation
+
+- **Provisional.** 54 of 300 patients (18%) stopped the new treatment within 12 months (Z-TRIAL Table 3). These are taken to be discontinuations while still Sick, so stops at progression and deaths are not counted (#1, question 2).
+- **Provisional.** A constant rate, $r = -\ln(1 - 0.18) = 0.198$ per year, applies for as long as patients are Sick on new treatment (#1, question 3). Scenario: discontinuation happens in year 1 only.
+
+### 3.4 Mortality
+
+- Background mortality comes from the annual probabilities of death by single year of age (50 to 100, persons) in `handover/parameters.xlsx`, sheet "Life table". The probability is held constant within each year of age, so age 56.4 uses the value for 56.
+- Each probability is converted to a rate, $\mu(a) = -\ln(1 - q_a)$, and multiplied by a hazard ratio for death against the general population (Z-REGISTRY):
+  - 2.0 (95% CI 1.6 to 2.5) in both Sick states
+  - 5.0 (95% CI 3.9 to 6.4) in Sicker
+
+### 3.5 Competing risks within a cycle
+
+For a cycle running from $t$ to $t + \Delta$, at age $a$, each possible exit $k$ from a state has a cumulative hazard $\Lambda_k$:
+
+- Progression: $\Lambda_{\mathrm{prog}} = \mathrm{HR} \, [H_0(t + \Delta) - H_0(t)]$, with $\mathrm{HR} = 1$ where the treatment effect does not apply.
+- Discontinuation: $\Lambda_{\mathrm{disc}} = r \Delta$.
+- Death: $\Lambda_{\mathrm{death}} = \mathrm{HR}_{\mathrm{death}} \, \mu(a) \, \Delta$.
+
+The probability of leaving by exit $k$ is
+
+$$p_k = \frac{\Lambda_k}{\sum_j \Lambda_j} \left(1 - e^{-\sum_j \Lambda_j}\right)$$
+
+At most one transition happens per cycle, which is a negligible approximation with monthly cycles. Converting each exit to a probability separately and then adding them, or applying them one after another, is not used.
+
+## 4. Costs
+
+GBP per year, 2024/25 prices.
+
+| Item | Value | Applies to | Source |
+|---|---|---|---|
+| New treatment, acquisition | 6,000 | Sick on new treatment | Example Pharma list price |
+| New treatment, monitoring | 0 (placeholder) | Sick on new treatment | To be confirmed by the clinical lead |
+| Standard care, drugs | 800 | Everyone alive in both strategies, in Sick and Sicker | Example NHS cost collection 2024/25 |
+| Health care, Sick | 2,000 (SE 200) | Both Sick states | Z-TRIAL resource use |
+| Health care, Sicker | 9,500 (SE 1,100) | Sicker | Z-REGISTRY |
+
+- The new treatment's costs follow actual treatment under both treatment-effect applications: they stop at discontinuation.
+- With monitoring at £0, results are a best case for the new treatment until the schedule is confirmed. A threshold analysis reports the annual monitoring cost at which the ICER reaches £25,000 and £35,000 per QALY.
+- No wastage, administration, adverse event or end-of-life costs are included; the pack has no data for them.
+
+## 5. Utilities
+
+- **Sick:** 0.74 (SE 0.02), from Z-TRIAL, in both Sick states.
+- **Sicker** (**provisional**): Sick utility minus the Sicker utility decrement, with a placeholder decrement of 0.20 (Sicker ≈ 0.54). A literature search has not yet been done, and #1 (question 6) asks whether the previous modeller shortlisted sources. The decrement is fixed in the PSA until there is a source.
+  - A larger decrement favours the new treatment, because the new treatment delays progression.
+  - A threshold analysis reports the decrement at which the ICER reaches £25,000 and £35,000 per QALY.
+- **EQ-5D version:** NICE expects the EQ-5D-3L UK value set. Z-TRIAL's version is unknown (#1, question 7), and any literature value must be on the same basis.
+- **Age adjustment** (**provisional**): multiplicative. The utility in state $s$ at age $a$ is $u_s(a) = u_s \times \mathrm{norm}(a) / \mathrm{norm}(55)$, where $\mathrm{norm}$ is the general-population EQ-5D-3L utility for England by age and sex (NICE DSU; Hernández Alava et al., 2022), weighted 50% female (#1, question 8). The values are taken from the published source.
+- **Adverse events:** no adverse events or loss of utility while on treatment are modelled, because the pack has no data. This is a limitation.
+
+## 6. Accumulating costs and outcomes
+
+- Costs and QALYs use a half-cycle (trapezoidal) correction: state occupancy is averaged over the start and end of each cycle.
+- Discounting uses exact time, $1.035^{-t}$, with $t$ in years at the midpoint of the cycle.
+- Life years are reported both undiscounted and discounted.
+
+## 7. Probabilistic sensitivity analysis
+
+| Parameter | Distribution |
+|---|---|
+| Weibull $\log \lambda$, $\log \gamma$ | Bivariate normal: means $-2.526$ and $0.336$, SEs 0.11 and 0.06, correlation $-0.62$ (Z-COHORT Table 2) |
+| Progression HR | Lognormal, log SE 0.155 |
+| Death HR, Sick | Lognormal, log SE 0.114 |
+| Death HR, Sicker | Lognormal, log SE 0.126, sampled independently of Sick |
+| 12-month discontinuation probability | Beta(54, 246), then converted to a rate |
+| Health care costs, Sick and Sicker | Gamma, matched to mean and SE |
+| Sick utility | Beta, matched to mean and SE |
+
+- **Fixed:** acquisition and standard care drug costs (no uncertainty reported), monitoring cost (placeholder), Sicker utility decrement (placeholder), age, life table, age-adjustment values and discount rates.
+- Sampling $\log \lambda$ and $\log \gamma$ independently would overstate uncertainty, so they are sampled together.
+- 5,000 runs with a fixed seed, and a convergence plot of the running mean incremental net benefit.
+- The deterministic base case uses point estimates.
+
+## 8. Analyses and outputs
+
+- **Deterministic base case:** total costs, life years, QALYs, increments, ICER and net monetary benefit; the cohort trace; the proportion alive at age 100.
+- **Scenarios:**
+  - ITT application of the treatment effect.
+  - Discontinuation in year 1 only.
+- **Threshold analyses** (deterministic, at £25,000 and £35,000 per QALY):
+  - The Sicker utility decrement, searched from 0 to 0.74. If there is no crossing in that range, the output says so.
+  - The annual monitoring cost.
+- **PSA:** mean results, the cost-effectiveness plane, and a cost-effectiveness acceptability curve from £0 to £50,000 per QALY in £500 steps, with reference lines at £25,000 and £35,000 and the probability of being cost-effective at each. Also the convergence plot.
+- **Not included:** tornado diagrams and one-way sensitivity analyses, because they were not requested.
+- **Steering-committee report:** includes a provisional assumptions table listing each open #1 item, its working assumption and how much it moves the ICER. #1 is checked again before the report is sent.
+
+## 9. Verification
+
+The engine (transition functions, cohort trace, accumulation of costs and QALYs) is built test-first. Scripts, plots and the report are checked by rendering them. The tests are:
+
+1. **Weibull:** standard-care strategy with no death → median time to progression 4.68 years and 53.3% progressed at 5 years.
+2. **Cohort trace:** every cycle sums to 1, no state is negative and Dead never decreases.
+3. **No effect:** with the treatment HR set to 1, both strategies give identical life years and QALYs.
+4. **No discontinuation:** with the discontinuation rate set to 0, on-treatment and ITT application give identical results. Otherwise ITT gives at least as many QALYs.
+5. **Mortality alone:** with progression switched off, survival in Sick matches the life table with HR 2.0, calculated separately in the test.
+6. **Competing risks:** one cycle's exit probabilities add up to $1 - e^{-\sum_j \Lambda_j}$.
+7. **Discounting:** a 0% rate reproduces the undiscounted totals.
+8. **Parameters:** every value in `data/parameters.csv` that comes from the handover matches `handover/parameters.xlsx`. The only placeholders allowed are the monitoring cost and the decrement, and both are flagged.
+9. **PSA draws:** sample means are close to the point estimates, and the sampled correlation of $\log \lambda$ and $\log \gamma$ is close to $-0.62$.
+10. **Threshold analyses:** putting each threshold value found back into the model reproduces its ICER (within tolerance).
+
+## 10. Implementation
+
+- Hand-written functions in base R and tidyverse. No heemod or dampack, so the team can check every line.
+- `handover/` is never edited; it is the record as received.
+- `data/parameters.csv` holds one row per parameter: value, distribution, distribution parameters, source and notes. It is written by hand from the handover, because the workbook's free-text "Uncertainty" column cannot be parsed reliably. The life table is read directly from `handover/parameters.xlsx` with readxl.
+- Layout:
+  - `R/` for functions
+  - `tests/testthat/` for tests
+  - `analysis/run-model.R`, which writes to `output/`
+  - `report/z-trial-cua.qmd`, rendered with the Quarto bundled in Positron
+- renv locks package versions.
+
+## 11. When Meve answers
+
+Each answer is posted on #1:
+
+- **It confirms the working assumption:** mark it confirmed here. For question 1, also change ADR 0001 from provisional to accepted.
+- **It changes something:** open a follow-up issue linked to #1, scoped to that change.
+- **The report has already been sent:** the follow-up also re-renders it.
