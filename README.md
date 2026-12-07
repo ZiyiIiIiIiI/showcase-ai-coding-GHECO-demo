@@ -1,0 +1,44 @@
+# Z-TRIAL cost-utility model
+
+> All data and sources are fictional.
+
+A cohort state-transition model comparing the new-treatment strategy with the standard-care strategy for progressive disease Z, built from the handover pack in `handover/`. Every modelling choice and its reason is in [`docs/modelling-decisions.md`](docs/modelling-decisions.md), and the names used in code and outputs are defined in [`GLOSSARY.md`](GLOSSARY.md).
+
+## Running the model
+
+Open the project folder in Positron, or open `z-trial-cua.Rproj` in RStudio. renv activates itself when R starts in the project folder. Then, in the R console:
+
+```r
+renv::restore()                        # install the locked package versions (first time only)
+testthat::test_dir("tests/testthat")   # run the test suite
+source("analysis/run-model.R")         # run the analysis and write tables and figures to output/
+```
+
+From a terminal in the project folder, the same steps are `Rscript -e "renv::restore()"`, `Rscript -e "testthat::test_dir('tests/testthat')"` and `Rscript analysis/run-model.R`.
+
+`renv::restore()` installs the locked versions from a dated snapshot of CRAN on Posit Package Manager, which keeps prebuilt Windows and macOS packages for them. With an R version other than the one in `renv.lock`, some packages may need building from source, which needs Rtools on Windows or the Xcode command line tools on macOS.
+
+## Layout
+
+- `R/`: the model's functions. `run_model()` in `R/model.R` is the model run; `load_parameters()` in `R/parameters.R` builds its parameter set.
+- `data/parameters.csv`: the parameter table, written by hand from the handover pack.
+- `tests/testthat/`: the test suite.
+- `analysis/run-model.R`: runs the analyses and writes to `output/`.
+- `handover/`: the handover pack as received. Never edited.
+
+## The parameter table
+
+`data/parameters.csv` has one row per parameter:
+
+| Column | Content |
+|---|---|
+| `name` | The name used in code |
+| `value` | The point estimate used in the deterministic run. Must be a number, except in rows whose unit is `name` (such as the progression baseline) |
+| `unit` | Unit of `value`, or `name` |
+| `distribution` | How the parameter is sampled in the PSA: `fixed`, `lognormal` or `bivariate_lognormal` (its log is sampled from a bivariate normal together with its partner's, using the correlation row) |
+| `dist_param_1`, `dist_param_2` | For `lognormal` and `bivariate_lognormal`: the mean and SE on the log scale. Blank for `fixed` |
+| `source` | Where the value comes from |
+| `notes` | How the value was derived, and anything a reader needs to use it correctly |
+| `placeholder` | `TRUE` if the value is a working assumption with no source yet |
+
+The life table is not in this file: `load_parameters()` reads it directly from `handover/parameters.xlsx`.
