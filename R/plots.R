@@ -12,14 +12,17 @@ strategy_labels <- c(
   standard_care = "Standard-care strategy"
 )
 
-# One colour per health state, the same in every figure. Three of these are
-# below 3:1 contrast on white, so every figure that uses them has a legend and
-# its data are also written as a table.
+# One colour per health state, the same in every figure: four colours from the
+# Okabe-Ito palette, cool for the Sick states and warm for Sicker and Dead.
+# The lines cross, so every pair (not just neighbours) was checked to stay
+# distinct under protanopia, deuteranopia and tritanopia. Orange is below 3:1
+# contrast on white, so every figure that uses these colours has a legend and its
+# data are also written as a table.
 state_colours <- c(
-  sick_on_new_treatment = "#257de0",
-  sick_off_new_treatment = "#f47230",
-  sicker = "#00b894",
-  dead = "#f2a600"
+  sick_on_new_treatment = "#0072B2",   # blue
+  sick_off_new_treatment = "#009E73",  # bluish green
+  sicker = "#D55E00",                  # vermillion
+  dead = "#E69F00"                     # orange
 )
 
 #' Plot the cohort trace
