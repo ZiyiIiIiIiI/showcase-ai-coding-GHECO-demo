@@ -1,0 +1,14 @@
+result,description,new_treatment_strategy,standard_care_strategy,incremental,depends_on_placeholder
+cost_new_treatment_acquisition,"Costs: new treatment acquisition (GBP, discounted at 3.5%)",17564.06599847458,0,17564.06599847458,
+cost_new_treatment_monitoring,"Costs: new treatment monitoring (GBP, discounted at 3.5%)",0,0,0,cost_new_treatment_monitoring = 0
+cost_standard_care_drugs,"Costs: standard care drugs (GBP, discounted at 3.5%)",9217.902459159362,9123.679687898984,94.22277126037807,
+cost_health_care_sick,"Costs: health care in Sick (GBP, discounted at 3.5%)",10269.48139147582,9171.928572492687,1097.552818983133,
+cost_health_care_sicker,"Costs: health care in Sicker (GBP, discounted at 3.5%)",60682.555093007286,64777.035574460184,-4094.480481452898,
+cost_total,"Total costs (GBP, discounted at 3.5%)",97734.00494211706,83072.64383485186,14661.361107265198,cost_new_treatment_monitoring = 0
+life_years_undiscounted,Life years (undiscounted),15.55630994066641,15.367875136882338,0.1884348037840713,
+life_years_discounted,Life years (discounted at 3.5%),11.522378073949202,11.404599609873731,0.11777846407547088,
+qalys,QALYs (discounted at 3.5%),7.2490322990801515,7.075676646581083,0.17335565249906804,sicker_utility_decrement = 0.2
+proportion_alive_at_horizon,Proportion alive at age 100,2.2759044544614716e-8,2.2009316474889138e-8,,
+icer,ICER (GBP per QALY gained),,,84573.88551171712,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2
+net_monetary_benefit_25000,"Net monetary benefit at GBP 25,000 per QALY (GBP)",,,-10327.469794788498,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2
+net_monetary_benefit_35000,"Net monetary benefit at GBP 35,000 per QALY (GBP)",,,-8593.913269797817,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2

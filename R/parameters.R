@@ -21,6 +21,16 @@ load_parameters <- function(parameter_file = "data/parameters.csv",
   c(values, list(life_table = read_life_table(workbook_file)))
 }
 
+#' Placeholders in the parameter table
+#'
+#' Returns the names of the parameters flagged as placeholders: working
+#' assumptions with no source yet. Outputs use it to label the results that
+#' rest on them.
+read_placeholders <- function(parameter_file = "data/parameters.csv") {
+  parameter_table <- read_parameter_table(parameter_file)
+  parameter_table$name[parameter_table$placeholder]
+}
+
 read_parameter_table <- function(parameter_file) {
   parameter_table <- readr::read_csv(
     parameter_file,
