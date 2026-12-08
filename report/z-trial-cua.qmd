@@ -1,0 +1,380 @@
+---
+title: "Cost-effectiveness of the new treatment for progressive disease Z"
+subtitle: "Report to the Z-TRIAL steering committee"
+date: today
+date-format: "D MMMM YYYY"
+lang: en-GB
+format:
+  html:
+    embed-resources: true
+    toc: true
+    number-sections: true
+    tbl-cap-location: top
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+# Quarto runs this document from report/, and Positron runs its chunks from the
+# project root, so every path in the chunks below is from the project root.
+project_root <- rprojroot::find_root(rprojroot::has_file("z-trial-cua.Rproj"))
+knitr::opts_knit$set(root.dir = project_root)
+```
+
+```{r}
+#| label: load
+# The model's functions, for its settings and parameter set. The model is not
+# run here: every result comes from output/, written by analysis/run-model.R.
+for (model_file in list.files("R", pattern = "[.]R$", full.names = TRUE)) {
+  source(model_file)
+}
+source("report/helpers.R")
+
+settings <- default_settings()
+thresholds <- settings$cost_effectiveness_thresholds
+params <- load_parameters()
+placeholders <- read_placeholders()
+parameter_table <- readr::read_csv("data/parameters.csv", col_types = readr::cols(.default = "c"))
+
+read_output <- function(file) {
+  readr::read_csv(file.path("output", file), show_col_types = FALSE)
+}
+base_case <- read_output("base-case.csv")
+scenarios <- read_output("scenarios.csv")
+threshold_analyses <- read_output("threshold-analyses.csv")
+psa_summary <- read_output("psa-summary.csv")
+psa_runs <- read_output("psa-runs.csv")
+acceptability <- read_output("acceptability-curve.csv")
+weibull_check <- read_output("weibull-check.csv")
+
+# Stop if output/ was written with other placeholder values than those in
+# data/parameters.csv now, as when a placeholder has been replaced but the
+# analysis not re-run.
+placeholder_labels <- paste0(placeholders, " = ", vapply(params[placeholders], format, character(1)))
+labels_in_outputs <- unique(unlist(strsplit(stats::na.omit(base_case$depends_on_placeholder), "; ", fixed = TRUE)))
+if (!setequal(labels_in_outputs, placeholder_labels)) {
+  stop("output/base-case.csv rests on ", paste(labels_in_outputs, collapse = "; "),
+       " but data/parameters.csv has ", paste(placeholder_labels, collapse = "; "),
+       ". Run analysis/run-model.R again, then render the report.")
+}
+
+marks <- placeholder_marks(placeholders)
+wording <- placeholder_wording(params)
+if (!all(placeholders %in% names(wording))) {
+  stop("No wording for the placeholder(s) ", paste(setdiff(placeholders, names(wording)), collapse = ", "),
+       ": add it to placeholder_wording() in report/helpers.R.")
+}
+```
+
+```{r}
+#| label: report-numbers
+# Numbers for the prose, formatted and, where a result rests on a placeholder,
+# marked. In the prose, write each as inline R code, such as
+#   `r report_numbers$icer_base_case`
+# never by copying the rendered value.
+base_case_row <- function(result) base_case[base_case$result == result, ]
+scenario_row <- function(scenario) scenarios[scenarios$scenario == scenario, ]
+psa_mean <- function(result) psa_summary$mean[psa_summary$result == result]
+with_marks <- function(text, depends_on_placeholder) paste0(text, marks_for(depends_on_placeholder, marks))
+
+icer <- base_case_row("icer")
+nmb_lower <- base_case_row(net_monetary_benefit_column(min(thresholds)))
+nmb_upper <- base_case_row(net_monetary_benefit_column(max(thresholds)))
+incremental_cost <- base_case_row("cost_total")
+incremental_qalys <- base_case_row("qalys")
+itt <- scenario_row("itt_application")
+year_1_only <- scenario_row("discontinuation_year_1_only")
+
+largest_gap <- weibull_check[which.max(abs(weibull_check$weibull_minus_km)), ]
+top_of_curve <- acceptability[nrow(acceptability), ]
+runs_losing_qalys <- sum(psa_runs$incremental_qalys < 0)
+
+report_numbers <- list(
+  thresholds = paste(format_gbp(thresholds), collapse = " and "),
+  threshold_range = paste0(format_gbp(min(thresholds)), " to ", format_gbp(max(thresholds)), " per QALY"),
+  icer_base_case = with_marks(format_per_qaly(icer$incremental), icer$depends_on_placeholder),
+  incremental_cost = with_marks(format_gbp(incremental_cost$incremental), incremental_cost$depends_on_placeholder),
+  incremental_qalys = with_marks(format_number(incremental_qalys$incremental), incremental_qalys$depends_on_placeholder),
+  nmb_lower_threshold = with_marks(format_gbp(nmb_lower$incremental), nmb_lower$depends_on_placeholder),
+  nmb_upper_threshold = with_marks(format_gbp(nmb_upper$incremental), nmb_upper$depends_on_placeholder),
+  icer_itt = with_marks(format_per_qaly(itt$icer), itt$depends_on_placeholder),
+  icer_year_1_only = with_marks(format_per_qaly(year_1_only$icer), year_1_only$depends_on_placeholder),
+  psa_runs = format_number(nrow(psa_runs), accuracy = 1),
+  psa_icer_of_means = format_per_qaly(psa_mean("icer")),
+  psa_probability_lower_threshold = format_percent(psa_mean(paste0("probability_cost_effective_", min(thresholds)))),
+  psa_probability_upper_threshold = format_percent(psa_mean(paste0("probability_cost_effective_", max(thresholds)))),
+  psa_highest_nmb_upper_threshold = format_gbp(max(psa_runs[[net_monetary_benefit_column(max(thresholds))]])),
+  psa_probability_top_of_curve = paste0(
+    format_percent(top_of_curve$new_treatment_strategy), " at ", format_per_qaly(top_of_curve$threshold)
+  ),
+  psa_runs_losing_qalys = paste0(
+    runs_losing_qalys, " (", format_percent(runs_losing_qalys / nrow(psa_runs)), ")"
+  ),
+  weibull_inside_ci = paste(
+    sum(weibull_check$weibull_inside_ci, na.rm = TRUE), "of", sum(!is.na(weibull_check$weibull_inside_ci))
+  ),
+  weibull_largest_gap = paste0(
+    format_number(100 * abs(largest_gap$weibull_minus_km), accuracy = 0.1), " percentage points at ",
+    largest_gap$years_from_randomisation, " years (Weibull ",
+    format_percent(largest_gap$weibull_not_yet_progressed), ", Kaplan–Meier ",
+    format_percent(largest_gap$km_not_yet_progressed), ")"
+  )
+)
+
+# A list of numbers for a "To write" box: each name with its rendered value
+show_numbers <- function(names) {
+  cat(paste0("- `report_numbers$", names, "`: ", unlist(report_numbers[names]), "\n"), sep = "")
+}
+```
+
+::: {.callout-important appearance="simple"}
+All data and sources are fictional, except the general-population EQ-5D-3L values from the NICE DSU, used to adjust utilities for age.
+:::
+
+::: {.callout-note appearance="simple"}
+This is a draft. Every table and figure is complete, but the text for the committee is not: each orange "To write" box marks text left for a person to write, with the numbers to draw on.
+:::
+
+# Summary
+
+::: {.callout-warning title="To write: summary"}
+The committee's key message: is the new treatment cost-effective at NICE's range of `r report_numbers$threshold_range`, how sure are we, and which open questions could change that. Numbers to draw on:
+
+```{r}
+#| results: asis
+show_numbers(c(
+  "icer_base_case", "nmb_lower_threshold", "nmb_upper_threshold",
+  "icer_itt", "psa_probability_lower_threshold", "psa_probability_upper_threshold"
+))
+```
+
+`r placeholder_note(placeholders, marks, wording)`
+:::
+
+# Background and decision problem
+
+::: {.callout-warning title="To write: background"}
+Why the committee is being asked, and what the analysis compares (decisions record, section 1).
+:::
+
+```{r}
+#| label: tbl-decision-problem
+#| tbl-cap: "Decision problem"
+# Every cost is at the same prices, named in its unit, as in "GBP per year, 2024/25 prices"
+cost_unit <- parameter_table$unit[parameter_table$name == "cost_new_treatment_acquisition"]
+price_year <- regmatches(cost_unit, regexpr("[0-9]{4}/[0-9]{2}", cost_unit))
+knitr::kable(tibble::tibble(
+  Element = c(
+    "Population", "Strategies", "Perspective", "Outcome", "Time horizon",
+    "Discounting", "Price year", "Cost-effectiveness thresholds"
+  ),
+  Decision = c(
+    paste0("Adults with progressive disease Z, entering at diagnosis, aged ", params$start_age),
+    "New-treatment strategy (new treatment plus standard care) against standard-care strategy (standard care alone)",
+    "NHS and Personal Social Services",
+    "Cost per QALY gained, and incremental net monetary benefit",
+    paste0("Lifetime, ending at age ", settings$horizon_age, " (", settings$horizon_age - params$start_age, " years)"),
+    paste0(
+      format_percent(settings$discount_rate_costs), " a year for costs and ",
+      format_percent(settings$discount_rate_qalys), " a year for QALYs"
+    ),
+    price_year,
+    paste0(report_numbers$thresholds, " per QALY: NICE's standard range since 1 December 2025")
+  )
+))
+```
+
+# Methods
+
+::: {.callout-warning title="To write: methods"}
+Follow `docs/modelling-decisions.md`, which was written to become this section:
+
+- model structure, states and cycle (section 2);
+- transitions: progression on standard care, the treatment effect, discontinuation, mortality and competing risks (section 3);
+- costs (section 4) and utilities, with the age adjustment (section 5);
+- discounting and half-cycle correction (section 6);
+- the PSA (section 7) and the scenarios and threshold analyses (section 8).
+:::
+
+## Key inputs
+
+```{r}
+#| label: tbl-key-inputs
+#| tbl-cap: "Key inputs, from the parameter table (`data/parameters.csv`)"
+knitr::kable(key_inputs_display(parameter_table, marks))
+```
+
+`r placeholder_note(placeholders, marks, wording)`
+
+## Check of progression on standard care against Z-TRIAL
+
+::: {.callout-warning title="To write: Weibull check"}
+What the check shows, and that it covers only the first years (decisions record, section 3.1). Numbers to draw on:
+
+```{r}
+#| results: asis
+show_numbers(c("weibull_inside_ci", "weibull_largest_gap"))
+```
+:::
+
+![The Z-COHORT Weibull against the Z-TRIAL control-arm Kaplan–Meier estimate of time to progression, with its 95% CI](../output/weibull-check.png){#fig-weibull-check}
+
+# Results
+
+## Base case
+
+::: {.callout-warning title="To write: base case"}
+Numbers to draw on:
+
+```{r}
+#| results: asis
+show_numbers(c("incremental_cost", "incremental_qalys", "icer_base_case", "nmb_lower_threshold", "nmb_upper_threshold"))
+```
+:::
+
+```{r}
+#| label: tbl-base-case
+#| tbl-cap: "Deterministic base case. The increment is the new-treatment strategy minus the standard-care strategy."
+knitr::kable(base_case_display(base_case, marks), align = "lrrr")
+```
+
+`r placeholder_note(placeholders_used(base_case$depends_on_placeholder), marks, wording)`
+
+![Cohort trace: the proportion of the cohort in each health state over time, for each strategy](../output/cohort-trace.png){#fig-cohort-trace}
+
+## Scenarios
+
+::: {.callout-warning title="To write: scenarios"}
+What each scenario represents. Since the PI confirmed that the hazard ratio is an on-treatment estimate (#1, question 1), the ITT application scenario shows the result if the full treatment effect continued after discontinuation, not the result if the hazard ratio were an ITT estimate. Numbers to draw on:
+
+```{r}
+#| results: asis
+show_numbers(c("icer_base_case", "icer_itt", "icer_year_1_only"))
+```
+:::
+
+```{r}
+#| label: tbl-scenarios
+#| tbl-cap: "Scenarios, each the base case with one setting changed. Costs and QALYs are discounted."
+knitr::kable(scenarios_display(scenarios, thresholds, marks), align = "lrrrrrr")
+```
+
+`r placeholder_note(placeholders_used(scenarios$depends_on_placeholder), marks, wording)`
+
+## Threshold analyses
+
+::: {.callout-warning title="To write: threshold analyses"}
+What "no crossing" means here, and what the ICER at each end of the range shows (decisions record, section 8).
+:::
+
+```{r}
+#| label: tbl-threshold-analyses
+#| tbl-cap: "Threshold analyses: the value of each placeholder at which the ICER reaches each threshold"
+knitr::kable(threshold_analyses_display(threshold_analyses, parameter_table, marks), align = "lrrrrr")
+```
+
+`r placeholder_note(placeholders_used(threshold_analyses$depends_on_placeholder), marks, wording)`
+
+## Probabilistic sensitivity analysis
+
+::: {.callout-warning title="To write: PSA"}
+The PSA holds both placeholders at their values, so every result below rests on them. Numbers to draw on:
+
+```{r}
+#| results: asis
+show_numbers(c(
+  "psa_runs", "psa_icer_of_means", "psa_probability_lower_threshold", "psa_probability_upper_threshold",
+  "psa_highest_nmb_upper_threshold", "psa_probability_top_of_curve", "psa_runs_losing_qalys"
+))
+```
+:::
+
+```{r}
+#| label: tbl-psa
+#| tbl-cap: "PSA results over all runs. Every result rests on both placeholders."
+knitr::kable(psa_summary_display(psa_summary), align = "lr")
+```
+
+`r placeholder_note(placeholders, marks, wording)`
+
+![Cost-effectiveness plane: each PSA run's incremental QALYs and costs, with their mean and a line for each cost-effectiveness threshold](../output/cost-effectiveness-plane.png){#fig-ce-plane}
+
+![Cost-effectiveness acceptability curve: the probability that the new-treatment strategy is cost-effective at each threshold](../output/acceptability-curve.png){#fig-acceptability-curve}
+
+# Provisional assumptions
+
+```{r}
+#| label: provisional-assumptions
+# The open questions on #1 (https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/1).
+# Check #1 again just before the report is sent, make this list match its
+# open questions and set the date it was checked.
+issue_1_checked_on <- as.Date("2026-12-08")
+
+discontinuation_rate <- -log(1 - params$discontinuation_probability_12_months)
+provisional_assumptions <- tibble::tribble(
+  ~question, ~item, ~working_assumption, ~analysis_type, ~analysis_name,
+  "#1, question 3",
+  "Discontinuation after the first 12 months",
+  paste0(
+    "A constant rate of ", format_number(discontinuation_rate), " a year for as long as patients are Sick on the new treatment, from ",
+    format_percent(params$discontinuation_probability_12_months, accuracy = 1), " stopping within 12 months"
+  ),
+  "scenario", "discontinuation_year_1_only",
+  "#1, question 6",
+  "Sicker utility",
+  paste0(
+    "Sick utility minus a placeholder decrement of ", format_number(params$sicker_utility_decrement, accuracy = 0.01),
+    ", fixed in the PSA"
+  ),
+  "threshold", "sicker_utility_decrement",
+  "Clinical lead (not on #1)",
+  "Monitoring cost of the new treatment",
+  paste0("A placeholder of ", format_gbp(params$cost_new_treatment_monitoring), " a year, fixed in the PSA"),
+  "threshold", "cost_new_treatment_monitoring"
+)
+
+provisional_assumptions$effect <- mapply(
+  icer_effect, provisional_assumptions$analysis_type, provisional_assumptions$analysis_name,
+  MoreArgs = list(scenarios = scenarios, threshold_analyses = threshold_analyses, parameter_table = parameter_table)
+)
+```
+
+::: {.callout-warning title="To write: provisional assumptions"}
+Why these are still open and when each will be settled. The table lists the questions open on #1 when it was last checked, `r format_date(issue_1_checked_on)`. Check #1 again just before sending.
+:::
+
+```{r}
+#| label: tbl-provisional-assumptions
+#| tbl-cap: "Provisional assumptions: each open question, its working assumption and how much it moves the ICER, one input at a time"
+knitr::kable(tibble::tibble(
+  `Open question` = provisional_assumptions$question,
+  Item = provisional_assumptions$item,
+  `Working assumption` = provisional_assumptions$working_assumption,
+  `Effect on the ICER` = provisional_assumptions$effect
+))
+```
+
+# Limitations
+
+::: {.callout-warning title="To write: limitations"}
+From the decisions record:
+
+- the Weibull is the only progression model tested; the PI asked for the untested alternatives (Gompertz in particular) to be named as a limitation (section 3.1);
+- progression is extrapolated far beyond Z-COHORT's follow-up, and the check against Z-TRIAL covers only its first years (section 3.1);
+- no gradual waning of the treatment effect is modelled (section 3.2);
+- no adverse events, wastage, administration or end-of-life costs, and no loss of utility on treatment (sections 4 and 5);
+- the monitoring cost and the Sicker utility decrement are placeholders, and the PSA holds them fixed (sections 4, 5 and 7).
+:::
+
+# Conclusions
+
+::: {.callout-warning title="To write: conclusions"}
+What the committee should take from the analysis, and what would change it.
+:::
+
+# Appendix: PSA convergence {.appendix}
+
+![Running mean of the incremental net monetary benefit at each cost-effectiveness threshold over the PSA runs](../output/psa-convergence.png){#fig-psa-convergence}
