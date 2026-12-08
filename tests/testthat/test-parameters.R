@@ -27,10 +27,10 @@ modelling_choices <- c("progression_baseline", "discontinuation_hazard")
 # it in its own test below.
 published_sources <- c("general_population_utility")
 
-# Working assumptions on facts the handover leaves out, awaiting an answer on
-# #1, with their values from the modelling decisions record. Unlike the
-# placeholders, each fills a gap with no row in the workbook.
-provisional_assumptions <- c(proportion_female = 0.5)
+# Rows taken from the PI's replies to the evidence questions on #1
+# (handover/replies/pi-reply.md), each checked against its answer in its own
+# test below.
+pi_reply_parameters <- c("proportion_female")
 
 # Working assumptions with no source yet, filling gaps marked TBC in the
 # workbook, with their values from the modelling decisions record (sections 4
@@ -80,18 +80,29 @@ test_that("every row is checked against its source, or is a modelling choice or 
   expect_setequal(
     parameter_table$name,
     c(names(workbook_labels), paper_parameters, modelling_choices, published_sources,
-      names(provisional_assumptions), names(placeholders))
+      pi_reply_parameters, names(placeholders))
   )
 })
 
-test_that("the share of women is a provisional working assumption of 0.5, with a reference to #1 question 8", {
+test_that("the share of women matches the PI's reply to #1 question 8, from Z-TRIAL Table 1", {
   parameter_table <- read_parameter_csv()
-  csv_row <- parameter_table[parameter_table$name == "proportion_female", ]
+  reply <- readLines(project_path("handover", "replies", "pi-reply.md"), encoding = "UTF-8")
 
+  # The answer reads: 8. **Sex split?** Of all Z-TRIAL patients, 58% were
+  # female (Table 1, both arms together).
+  answer <- grep("^8\\. \\*\\*Sex split\\?\\*\\*", reply, value = TRUE)
+  expect_length(answer, 1)
+  expect_match(answer, "Table 1, both arms together", fixed = TRUE)
+  share <- regmatches(answer, regexec("([0-9.]+)% were female", answer))[[1]]
+  percent_female <- as.numeric(share[2])
+
+  csv_row <- parameter_table[parameter_table$name == "proportion_female", ]
   expect_equal(nrow(csv_row), 1)
-  expect_equal(load_test_parameters()$proportion_female, provisional_assumptions[["proportion_female"]])
+  expect_equal(load_test_parameters()$proportion_female, percent_female / 100)
   expect_equal(csv_row$distribution, "fixed")
-  expect_match(csv_row$notes, "^Provisional, pending #1, question 8")
+  expect_match(csv_row$source, "Z-TRIAL, Table 1", fixed = TRUE)
+  expect_match(csv_row$source, "#1, question 8", fixed = TRUE)
+  expect_no_match(csv_row$notes, "provisional", ignore.case = TRUE)
 })
 
 test_that("the only placeholders are the monitoring cost and the Sicker utility decrement, and both are flagged (test 8)", {

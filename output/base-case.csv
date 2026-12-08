@@ -7,8 +7,8 @@ cost_health_care_sicker,"Costs: health care in Sicker (GBP, discounted at 3.5%)"
 cost_total,"Total costs (GBP, discounted at 3.5%)",97734.00494211706,83072.64383485186,14661.361107265198,cost_new_treatment_monitoring = 0
 life_years_undiscounted,Life years (undiscounted),15.55630994066641,15.367875136882338,0.1884348037840713,
 life_years_discounted,Life years (discounted at 3.5%),11.522378073949202,11.404599609873731,0.11777846407547088,
-qalys,"QALYs (age-adjusted, discounted at 3.5%)",7.0378007997153045,6.870484681059695,0.16731611865560936,sicker_utility_decrement = 0.2
+qalys,"QALYs (age-adjusted, discounted at 3.5%)",7.033323203638416,6.866135040153075,0.16718816348534027,sicker_utility_decrement = 0.2
 proportion_alive_at_horizon,Proportion alive at age 100,2.2759044544614716e-8,2.2009316474889138e-8,,
-icer,ICER (GBP per QALY gained),,,87626.71059470974,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2
-net_monetary_benefit_25000,"Net monetary benefit at GBP 25,000 per QALY (GBP)",,,-10478.458140874965,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2
-net_monetary_benefit_35000,"Net monetary benefit at GBP 35,000 per QALY (GBP)",,,-8805.29695431887,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2
+icer,ICER (GBP per QALY gained),,,87693.77449708493,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2
+net_monetary_benefit_25000,"Net monetary benefit at GBP 25,000 per QALY (GBP)",,,-10481.657020131692,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2
+net_monetary_benefit_35000,"Net monetary benefit at GBP 35,000 per QALY (GBP)",,,-8809.775385278288,cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2
