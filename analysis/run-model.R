@@ -14,7 +14,8 @@ for (model_file in list.files("R", pattern = "[.]R$", full.names = TRUE)) {
 }
 
 params <- load_parameters()
-results <- run_model(params, default_settings())
+settings <- default_settings()
+results <- run_model(params, settings)
 
 dir.create("output", showWarnings = FALSE)
 
@@ -26,5 +27,12 @@ ggplot2::ggsave(
   width = 8, height = 5, dpi = 150,
   device = ragg::agg_png   # the same anti-aliased output on every platform
 )
-
 message("Wrote output/cohort-trace.png and output/cohort-trace.csv")
+
+# Base case: deterministic results at the point estimates, with each result
+# that rests on a placeholder labelled with it
+base_case <- base_case_table(params, settings, read_placeholders())
+readr::write_csv(base_case, "output/base-case.csv", na = "")
+message("\nBase case. Results with an entry under depends_on_placeholder rest on a value with no source yet.")
+print_results_table(base_case)
+message("Wrote output/base-case.csv")

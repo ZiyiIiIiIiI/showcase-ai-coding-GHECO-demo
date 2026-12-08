@@ -13,12 +13,21 @@ health_states <- c("sick_on_new_treatment", "sick_off_new_treatment", "sicker", 
 #'   hazard itself is the one named in the parameter set.
 #' - `cycle_length`: in years (one month).
 #' - `horizon_age`: the age at which the model stops. The life table ends at 100.
+#' - `discount_rate_costs`, `discount_rate_qalys`: annual discount rates, 3.5%
+#'   for both (NICE reference case; decisions record, section 1). Discounted
+#'   life years use the rate for QALYs.
+#' - `cost_effectiveness_thresholds`: GBP per QALY, at which the incremental
+#'   net monetary benefit is reported. NICE's standard range, £25,000 to
+#'   £35,000 (decisions record, section 1).
 default_settings <- function() {
   list(
     treatment_effect_application = "on_treatment",
     discontinuation_pattern = "all_years",
     cycle_length = 1 / 12,
-    horizon_age = 100
+    horizon_age = 100,
+    discount_rate_costs = 0.035,
+    discount_rate_qalys = 0.035,
+    cost_effectiveness_thresholds = c(25000, 35000)
   )
 }
 
@@ -44,9 +53,23 @@ choose_by_name <- function(choices, name, what) {
 #' Run the model
 #'
 #' Takes a parameter set (from `load_parameters()`) and settings, and returns a
-#' list with `trace`: the cohort trace of each strategy, one row per strategy
-#' and cycle, with time since diagnosis and age in years and the proportion of
-#' the cohort in each health state at the end of the cycle (cycle 0 is the start).
+#' list with:
+#'
+#' - `trace`: the cohort trace of each strategy, one row per strategy and cycle,
+#'   with time since diagnosis and age in years and the proportion of the cohort
+#'   in each health state at the end of the cycle (cycle 0 is the start).
+#' - `totals`: one row per strategy, with discounted costs by category
+#'   (`cost_new_treatment_acquisition`, `cost_new_treatment_monitoring`,
+#'   `cost_standard_care_drugs`, `cost_health_care_sick`,
+#'   `cost_health_care_sicker`) and in total (`cost_total`), life years
+#'   undiscounted and discounted, discounted QALYs, and the proportion of the
+#'   cohort alive at the horizon age.
+#' - `incremental`: one row, the new-treatment strategy minus the standard-care
+#'   strategy for each cost, life years and QALYs, then the ICER (incremental
+#'   costs over incremental QALYs) and the incremental net monetary benefit at
+#'   each cost-effectiveness threshold, as `net_monetary_benefit_25000` and so
+#'   on. The ICER is a plain ratio: read it with the increments, because a
+#'   negative ICER can mean the new treatment either saves costs or loses QALYs.
 run_model <- function(params, settings = default_settings()) {
   clock <- model_clock(params, settings)
   cycle_start <- head(clock$time_since_diagnosis, -1)
@@ -93,12 +116,110 @@ run_model <- function(params, settings = default_settings()) {
     n_cycles = length(cycle_start)
   )
 
+  new_treatment_totals <- strategy_totals(new_treatment, cycle_start, params, settings)
+  standard_care_totals <- strategy_totals(standard_care, cycle_start, params, settings)
+
   list(
     trace = dplyr::bind_rows(
       tibble::tibble(strategy = "new_treatment", clock, tibble::as_tibble(new_treatment)),
       tibble::tibble(strategy = "standard_care", clock, tibble::as_tibble(standard_care))
-    )
+    ),
+    totals = dplyr::bind_rows(
+      tibble::tibble(strategy = "new_treatment", new_treatment_totals),
+      tibble::tibble(strategy = "standard_care", standard_care_totals)
+    ),
+    incremental = incremental_results(new_treatment_totals, standard_care_totals, settings$cost_effectiveness_thresholds)
   )
+}
+
+# The new-treatment strategy against the standard-care strategy: differences in
+# costs, life years and QALYs, the ICER and the incremental net monetary benefit
+# at each threshold.
+incremental_results <- function(new_treatment_totals, standard_care_totals, thresholds) {
+  differences <- dplyr::select(new_treatment_totals, -proportion_alive_at_horizon) -
+    dplyr::select(standard_care_totals, -proportion_alive_at_horizon)
+
+  net_monetary_benefit <- thresholds * differences$qalys - differences$cost_total
+  names(net_monetary_benefit) <- net_monetary_benefit_column(thresholds)
+
+  tibble::tibble(
+    differences,
+    icer = differences$cost_total / differences$qalys,
+    tibble::as_tibble_row(net_monetary_benefit)
+  )
+}
+
+# The name of the incremental net monetary benefit at a threshold in GBP per
+# QALY, as in net_monetary_benefit_25000.
+net_monetary_benefit_column <- function(threshold) {
+  paste0("net_monetary_benefit_", format(threshold, scientific = FALSE, trim = TRUE))
+}
+
+living_states <- c("sick_on_new_treatment", "sick_off_new_treatment", "sicker")
+
+# One value per health state, zero unless given.
+state_values <- function(sick_on_new_treatment = 0, sick_off_new_treatment = 0, sicker = 0, dead = 0) {
+  c(sick_on_new_treatment = sick_on_new_treatment, sick_off_new_treatment = sick_off_new_treatment,
+    sicker = sicker, dead = dead)
+}
+
+# Annual cost of each category in each health state, GBP per year (decisions
+# record, section 4). The new treatment's costs accrue only in Sick on new
+# treatment, so they follow actual treatment under both treatment-effect
+# applications: they stop at discontinuation and at progression.
+annual_costs_by_state <- function(params) {
+  drugs <- params$cost_standard_care_drugs
+  health_care_sick <- params$cost_health_care_sick
+
+  rbind(
+    cost_new_treatment_acquisition = state_values(sick_on_new_treatment = params$cost_new_treatment_acquisition),
+    cost_new_treatment_monitoring = state_values(sick_on_new_treatment = params$cost_new_treatment_monitoring),
+    cost_standard_care_drugs = state_values(sick_on_new_treatment = drugs, sick_off_new_treatment = drugs, sicker = drugs),
+    cost_health_care_sick = state_values(sick_on_new_treatment = health_care_sick, sick_off_new_treatment = health_care_sick),
+    cost_health_care_sicker = state_values(sicker = params$cost_health_care_sicker)
+  )
+}
+
+# Utility in each health state (decisions record, section 5): Sick utility in
+# both Sick states, and Sicker utility is Sick utility minus the Sicker utility
+# decrement.
+state_utilities <- function(params) {
+  state_values(
+    sick_on_new_treatment = params$utility_sick,
+    sick_off_new_treatment = params$utility_sick,
+    sicker = params$utility_sick - params$sicker_utility_decrement
+  )
+}
+
+# Costs by category, life years and QALYs for one strategy, from its occupancy
+# of each health state at the start of each cycle and at the end of the last.
+# Costs and QALYs are discounted; life years are given both ways.
+strategy_totals <- function(occupancy, cycle_start, params, settings) {
+  years_undiscounted <- time_in_states(occupancy, cycle_start, settings$cycle_length, discount_rate = 0)
+  years_for_costs <- time_in_states(occupancy, cycle_start, settings$cycle_length, settings$discount_rate_costs)
+  years_for_qalys <- time_in_states(occupancy, cycle_start, settings$cycle_length, settings$discount_rate_qalys)
+
+  costs <- drop(annual_costs_by_state(params) %*% years_for_costs[health_states])
+
+  tibble::tibble(
+    tibble::as_tibble_row(costs),
+    cost_total = sum(costs),
+    life_years_undiscounted = sum(years_undiscounted[living_states]),
+    life_years_discounted = sum(years_for_qalys[living_states]),
+    qalys = sum(state_utilities(params) * years_for_qalys[health_states]),
+    proportion_alive_at_horizon = sum(occupancy[nrow(occupancy), living_states])
+  )
+}
+
+# Years the cohort spends in each health state over the horizon. The half-cycle
+# (trapezoidal) correction averages each state's occupancy at the start and end
+# of each cycle, and each cycle is discounted from its midpoint, using exact
+# time in years since diagnosis (decisions record, section 6).
+time_in_states <- function(occupancy, cycle_start, cycle_length, discount_rate) {
+  half_cycle_corrected <- (head(occupancy, -1) + tail(occupancy, -1)) / 2
+  discount_factor <- (1 + discount_rate)^-(cycle_start + cycle_length / 2)
+  # Multiplying the matrix by a vector with one value per cycle scales each row
+  colSums(half_cycle_corrected * cycle_length * discount_factor)
 }
 
 # Cycle number, time since diagnosis and age at the start of each cycle.

@@ -1,21 +1,6 @@
-# Tests of the model run, the main test seam. Reference values come from the
-# Z-COHORT paper, the handover workbook or a hand calculation in the test.
-
-state_columns <- c("sick_on_new_treatment", "sick_off_new_treatment", "sicker", "dead")
-
-standard_care_trace <- function(results) {
-  results$trace[results$trace$strategy == "standard_care", ]
-}
-
-new_treatment_trace <- function(results) {
-  results$trace[results$trace$strategy == "new_treatment", ]
-}
-
-# The default settings with some changed, as in
-# settings_with(treatment_effect_application = "itt").
-settings_with <- function(...) {
-  modifyList(default_settings(), list(...))
-}
+# Tests of the model run's cohort trace, the main test seam. Reference values
+# come from the Z-COHORT paper, the handover workbook or a hand calculation in
+# the test.
 
 test_that("the standard-care trace runs in monthly cycles from diagnosis at 55 to age 100", {
   trace <- standard_care_trace(run_model(load_test_parameters()))
@@ -261,13 +246,14 @@ test_that("with the treatment effect set to HR 1, both strategies have identical
   }
 })
 
-test_that("with no discontinuation, on-treatment and ITT application give identical traces (test 4)", {
+test_that("with no discontinuation, on-treatment and ITT application give identical results (test 4)", {
   params <- load_test_parameters()
   params$discontinuation_probability_12_months <- 0
   on_treatment <- settings_with(treatment_effect_application = "on_treatment")
   itt <- settings_with(treatment_effect_application = "itt")
 
-  expect_identical(run_model(params, on_treatment)$trace, run_model(params, itt)$trace)
+  # The trace, the totals of each strategy and the incremental results
+  expect_identical(run_model(params, on_treatment), run_model(params, itt))
 })
 
 test_that("with discontinuation, ITT application keeps at least as many Sick as on-treatment application (test 4)", {

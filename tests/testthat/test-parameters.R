@@ -7,7 +7,12 @@ workbook_labels <- c(
   treatment_effect_hr = "Hazard ratio for progression, new treatment vs standard care",
   discontinuation_probability_12_months = "Stopped the new treatment within 12 months",
   hr_death_sick = "Hazard ratio for death, Sick vs general population",
-  hr_death_sicker = "Hazard ratio for death, Sicker vs general population"
+  hr_death_sicker = "Hazard ratio for death, Sicker vs general population",
+  cost_new_treatment_acquisition = "New treatment, acquisition",
+  cost_standard_care_drugs = "Standard care, drugs",
+  cost_health_care_sick = "Health care, Sick",
+  cost_health_care_sicker = "Health care, Sicker",
+  utility_sick = "Utility, Sick"
 )
 
 # Parameters taken from the Z-COHORT paper extract (Table 2 and section 3.2).
@@ -17,6 +22,15 @@ paper_parameters <- c(
 
 # Rows that record a modelling decision rather than a value from the handover.
 modelling_choices <- c("progression_baseline", "discontinuation_hazard")
+
+# Working assumptions with no source yet, filling gaps marked TBC in the
+# workbook, with their values from the modelling decisions record (sections 4
+# and 5). These are the only placeholders allowed.
+placeholders <- c(cost_new_treatment_monitoring = 0, sicker_utility_decrement = 0.20)
+placeholder_workbook_labels <- c(
+  cost_new_treatment_monitoring = "New treatment, monitoring",
+  sicker_utility_decrement = "Utility, Sicker"
+)
 
 test_that("the parameter table has one row per parameter with every required column", {
   parameter_table <- read_parameter_csv()
@@ -52,7 +66,81 @@ test_that("every row is checked against the workbook or the paper, or is a model
   parameter_table <- read_parameter_csv()
 
   # A new row fails here until it is added to the checks above.
-  expect_setequal(parameter_table$name, c(names(workbook_labels), paper_parameters, modelling_choices))
+  expect_setequal(
+    parameter_table$name,
+    c(names(workbook_labels), paper_parameters, modelling_choices, names(placeholders))
+  )
+})
+
+test_that("the only placeholders are the monitoring cost and the Sicker utility decrement, and both are flagged (test 8)", {
+  parameter_table <- read_parameter_csv()
+  workbook <- read_handover_parameters()
+
+  expect_setequal(parameter_table$name[parameter_table$placeholder], names(placeholders))
+
+  for (name in names(placeholders)) {
+    csv_row <- parameter_table[parameter_table$name == name, ]
+    expect_equal(as.numeric(csv_row$value), placeholders[[name]], info = name)
+    # A placeholder has no uncertainty to sample until it has a source.
+    expect_equal(csv_row$distribution, "fixed", info = name)
+
+    # Each fills a gap in the handover workbook.
+    workbook_row <- workbook[workbook$Parameter == placeholder_workbook_labels[[name]], ]
+    expect_equal(nrow(workbook_row), 1, info = name)
+    expect_equal(workbook_row$Value, "TBC", info = name)
+  }
+})
+
+test_that("the loader lists the parameters flagged as placeholders", {
+  expect_setequal(read_placeholders(project_path("data", "parameters.csv")), names(placeholders))
+})
+
+test_that("values with no uncertainty reported in the workbook are fixed in the PSA", {
+  parameter_table <- read_parameter_csv()
+  workbook <- read_handover_parameters()
+
+  no_uncertainty <- names(workbook_labels)[is.na(workbook$Uncertainty[match(workbook_labels, workbook$Parameter)])]
+  expect_setequal(no_uncertainty, c("cost_new_treatment_acquisition", "cost_standard_care_drugs"))
+
+  for (name in no_uncertainty) {
+    expect_equal(parameter_table$distribution[parameter_table$name == name], "fixed", info = name)
+  }
+})
+
+# The workbook's Uncertainty column reads "SE" and a number for these rows, as in "SE 200".
+workbook_se <- function(workbook_row) {
+  expect_match(workbook_row$Uncertainty, "^SE [0-9.]+$")
+  as.numeric(sub("^SE ", "", workbook_row$Uncertainty))
+}
+
+test_that("health care costs are gamma distributed on the workbook's mean and SE", {
+  parameter_table <- read_parameter_csv()
+  workbook <- read_handover_parameters()
+
+  for (name in c("cost_health_care_sick", "cost_health_care_sicker")) {
+    workbook_row <- workbook[workbook$Parameter == workbook_labels[[name]], ]
+    csv_row <- parameter_table[parameter_table$name == name, ]
+
+    expect_equal(csv_row$distribution, "gamma", info = name)
+    expect_equal(csv_row$dist_param_1, as.numeric(workbook_row$Value), info = name)
+    expect_equal(csv_row$dist_param_2, workbook_se(workbook_row), info = name)
+  }
+})
+
+test_that("Sick utility is beta distributed with the workbook's mean and SE", {
+  parameter_table <- read_parameter_csv()
+  workbook <- read_handover_parameters()
+  workbook_row <- workbook[workbook$Parameter == workbook_labels[["utility_sick"]], ]
+  csv_row <- parameter_table[parameter_table$name == "utility_sick", ]
+
+  expect_equal(csv_row$distribution, "beta")
+  shape_1 <- csv_row$dist_param_1
+  shape_2 <- csv_row$dist_param_2
+  beta_mean <- shape_1 / (shape_1 + shape_2)
+  beta_sd <- sqrt(shape_1 * shape_2 / ((shape_1 + shape_2)^2 * (shape_1 + shape_2 + 1)))
+
+  expect_equal(beta_mean, as.numeric(workbook_row$Value), tolerance = 1e-12)
+  expect_equal(beta_sd, workbook_se(workbook_row), tolerance = 1e-12)
 })
 
 test_that("every value transcribed from the handover workbook matches it", {

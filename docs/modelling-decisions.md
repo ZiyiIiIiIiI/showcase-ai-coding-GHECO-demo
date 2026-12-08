@@ -126,9 +126,10 @@ GBP per year, 2024/25 prices.
 
 ## 6. Accumulating costs and outcomes
 
-- Costs and QALYs use a half-cycle (trapezoidal) correction: state occupancy is averaged over the start and end of each cycle.
-- Discounting uses exact time, $1.035^{-t}$, with $t$ in years at the midpoint of the cycle.
-- Life years are reported both undiscounted and discounted.
+- Costs, life years and QALYs use a half-cycle (trapezoidal) correction: state occupancy is averaged over the start and end of each cycle.
+- Discounting uses exact time, $(1 + r)^{-t}$, with $r$ the annual discount rate (3.5%, section 1) and $t$ in years at the midpoint of the cycle.
+- Life years are reported both undiscounted and discounted. Discounted life years use the rate for QALYs, since both are health outcomes.
+- The discount rates for costs and for QALYs are separate model settings, next to the cycle length and the horizon, not rows of the parameter table. Like those, they are method choices from the reference case, not evidence, and they are fixed in the PSA. Decided on 2026-12-08 ([#5](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/5)).
 
 ## 7. Probabilistic sensitivity analysis
 
