@@ -155,6 +155,18 @@ GBP per year, 2024/25 prices.
 - 5,000 runs with a fixed seed, and a convergence plot of the running mean incremental net benefit.
 - The deterministic base case uses point estimates.
 
+**How the parameters are sampled.** Decided on 2026-12-08 ([#8](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/8)).
+
+- Lognormal: $\log X \sim \mathrm{Normal}(\mu, \sigma^2)$, with $\mu$ and $\sigma$ the log mean and log SE in the parameter table.
+- Bivariate normal: $(\log \lambda, \log \gamma)$ is drawn with `MASS::mvrnorm()`, with covariance $\sigma_\lambda^2$, $\sigma_\gamma^2$ and $\rho \, \sigma_\lambda \sigma_\gamma$, where $\rho = -0.62$.
+- Gamma: shape $(m / s)^2$ and scale $s^2 / m$, so that the mean is $m$ and the SE $s$.
+- Beta: the shape parameters in the parameter table. Each draw of the 12-month discontinuation probability $p$ is turned into a rate $-\ln(1 - p)$ by the model run, as the point estimate is (section 3.3).
+- **Which rows are sampled together.** In the parameter table, the rows for $\lambda$ and $\gamma$ are `bivariate_lognormal`, and their correlation is a row of its own. Only their names link the three rows, so the pair and its correlation row are listed in code (`jointly_sampled_parameters` in `R/parameters.R`). The loader puts the correlation in the pair's distribution definition rather than among the point values, because the deterministic run never uses it. It refuses a table that does not match the list, such as a `bivariate_lognormal` row with no partner, or one row of the pair marked `fixed`.
+- **Seed.** 20261208, set only while drawing, together with R's default kinds of random number generator, whatever kinds the session uses. Every parameter is drawn for all runs before the model runs, so the same seed always gives the same draws and results.
+- **Placeholders.** The PSA holds the monitoring cost and the Sicker utility decrement at their placeholder values, so its results rest on them, as the base case does. The PSA summary has no `depends_on_placeholder` column, unlike the deterministic tables. Tracing it would mean running all 5,000 runs again for each placeholder.
+- **Result.** Over 5,000 runs, the ICER of the mean incremental costs (£14,705) and QALYs (0.166) is £88,450 per QALY, against £87,694 in the deterministic base case. No run is cost-effective at £25,000 or £35,000 per QALY. The highest incremental net monetary benefit at £35,000 is −£374. The probability of being cost-effective reaches 2.2% at £50,000. In 20 runs (0.4%) the new-treatment strategy loses QALYs.
+- **Convergence.** After 2,000 runs, the running mean incremental net monetary benefit stays within £31 of its final value at £25,000 per QALY (−£10,549) and within £39 at £35,000 (−£8,886). The Monte Carlo SEs of the final means are £27 and £35, so 5,000 runs are enough.
+
 ## 8. Analyses and outputs
 
 - **Deterministic base case:** total costs, life years, QALYs, increments, ICER and net monetary benefit; the cohort trace; the proportion alive at age 100.
@@ -168,6 +180,8 @@ GBP per year, 2024/25 prices.
   - The search finds where the incremental net monetary benefit is 0, which is where the ICER equals the threshold. Unlike the ICER, the net monetary benefit has no break where incremental QALYs pass through 0. It assumes the ICER moves one way across the range, so that there is at most one crossing. That holds for both parameters: the decrement enters QALYs, and the monitoring cost enters costs, in proportion to its value.
   - If the ICER does not reach a threshold within the range, the output says "no crossing", never a number, and gives the ICER at each end of the range to show how far the parameter moves it. Decided on 2026-12-08 ([#7](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/7)).
 - **PSA:** mean results, the cost-effectiveness plane, and a cost-effectiveness acceptability curve from £0 to £50,000 per QALY in £500 steps, with reference lines at £25,000 and £35,000 and the probability of being cost-effective at each. Also the convergence plot.
+  - The summary gives the mean of each result over runs, with the 2.5th and 97.5th percentiles, and the ICER of the means: mean incremental costs over mean incremental QALYs. The mean of each run's ICER is not used, because a ratio's mean is unstable when incremental QALYs can be close to 0.
+  - The acceptability curve shows the new-treatment strategy. With two strategies, the probability for the standard-care strategy is 1 minus this; both are in the curve's table.
 - **Not included:** tornado diagrams and one-way sensitivity analyses, because they were not requested.
 - **Steering-committee report:** includes a provisional assumptions table listing each open #1 item, its working assumption and how much it moves the ICER. #1 is checked again before the report is sent.
 
@@ -183,7 +197,7 @@ The engine (transition functions, cohort trace, accumulation of costs and QALYs)
 6. **Competing risks:** in one cycle, the proportion leaving a state is $1 - e^{-\sum \Lambda}$, summed over all its exits (progression, discontinuation and death from Sick on new treatment), and the exits are split as in section 3.5.
 7. **Discounting:** a 0% rate reproduces the undiscounted totals.
 8. **Parameters:** every value in `data/parameters.csv` that comes from the handover matches `handover/parameters.xlsx`. The only placeholders allowed are the monitoring cost and the decrement, and both are flagged.
-9. **PSA draws:** sample means are close to the point estimates, and the sampled correlation of $\log \lambda$ and $\log \gamma$ is close to $-0.62$.
+9. **PSA draws:** over 5,000 runs, sample means are close to the point estimates, on the log scale for the lognormal HRs and the Weibull parameters, and sample SDs close to the SEs. The sampled correlation of $\log \lambda$ and $\log \gamma$ is within 0.03 of $-0.62$. Each run's results equal the model run with that run's sampled values and every other parameter at its point value, so fixed parameters cannot vary. The same seed gives identical results.
 10. **Threshold analyses:** putting each threshold value found back into the model reproduces its ICER (within tolerance).
 11. **Age adjustment:** with the general-population utility flat across age, QALYs equal the unadjusted QALYs and no other result changes. With known values by age, QALYs match a hand calculation from the trace. The values read from the NICE DSU file match the report's Table 1.
 12. **Weibull check:** the Kaplan–Meier estimates in `data/z-trial-control-arm-km.csv` match the PI's reply (#1, question 4). The comparison takes the Weibull from the parameter set, and reports whether it lies inside each 95% CI.
