@@ -69,3 +69,7 @@ From a terminal in the project folder, the same steps are `Rscript -e "renv::res
 | `placeholder` | `TRUE` if the value is a working assumption with no source yet |
 
 The life table is not in this file: `load_parameters()` reads it directly from `handover/parameters.xlsx`.
+
+## Licence
+
+MIT: see [`LICENSE`](LICENSE). The licence does not cover `data/nice-dsu-eq-5d-3l-by-age-and-sex.xls`, which is the NICE DSU's file, kept unchanged.
