@@ -23,6 +23,15 @@ paper_parameters <- c(
 # Rows that record a modelling decision rather than a value from the handover.
 modelling_choices <- c("progression_baseline", "discontinuation_hazard")
 
+# Rows taken from a published source outside the handover, each checked against
+# it in its own test below.
+published_sources <- c("general_population_utility")
+
+# Working assumptions on facts the handover leaves out, awaiting an answer on
+# #1, with their values from the modelling decisions record. Unlike the
+# placeholders, each fills a gap with no row in the workbook.
+provisional_assumptions <- c(proportion_female = 0.5)
+
 # Working assumptions with no source yet, filling gaps marked TBC in the
 # workbook, with their values from the modelling decisions record (sections 4
 # and 5). These are the only placeholders allowed.
@@ -46,7 +55,7 @@ test_that("the parameter table has one row per parameter with every required col
   expect_false(any(is.na(parameter_table$placeholder)))
 })
 
-test_that("the loader refuses a value that is not a number, unless the row's unit is 'name'", {
+test_that("the loader refuses a value that is not a number, unless the row's unit is 'name' or 'file'", {
   mistyped_file <- tempfile(fileext = ".csv")
   on.exit(unlink(mistyped_file))
   lines <- readLines(project_path("data", "parameters.csv"))
@@ -60,16 +69,29 @@ test_that("the loader refuses a value that is not a number, unless the row's uni
   params <- load_test_parameters()
   expect_identical(params$progression_baseline, "weibull")
   expect_identical(params$discontinuation_hazard, "constant")
+  # The row whose unit is "file" names the file its table is read from
+  expect_s3_class(params$general_population_utility, "data.frame")
 })
 
-test_that("every row is checked against the workbook or the paper, or is a modelling choice", {
+test_that("every row is checked against its source, or is a modelling choice or working assumption", {
   parameter_table <- read_parameter_csv()
 
   # A new row fails here until it is added to the checks above.
   expect_setequal(
     parameter_table$name,
-    c(names(workbook_labels), paper_parameters, modelling_choices, names(placeholders))
+    c(names(workbook_labels), paper_parameters, modelling_choices, published_sources,
+      names(provisional_assumptions), names(placeholders))
   )
+})
+
+test_that("the share of women is a provisional working assumption of 0.5, with a reference to #1 question 8", {
+  parameter_table <- read_parameter_csv()
+  csv_row <- parameter_table[parameter_table$name == "proportion_female", ]
+
+  expect_equal(nrow(csv_row), 1)
+  expect_equal(load_test_parameters()$proportion_female, provisional_assumptions[["proportion_female"]])
+  expect_equal(csv_row$distribution, "fixed")
+  expect_match(csv_row$notes, "^Provisional, pending #1, question 8")
 })
 
 test_that("the only placeholders are the monitoring cost and the Sicker utility decrement, and both are flagged (test 8)", {
@@ -218,6 +240,43 @@ test_that("lognormal hazard ratios are centred on the workbook value with a log 
     # The table holds the log mean to 4 decimal places and the log SE to 3.
     expect_lt(abs(lognormal_rows$dist_param_1[i] - log(as.numeric(workbook_row$Value))), 0.00005)
     expect_lt(abs(lognormal_rows$dist_param_2[i] - log_se_from_ci), 0.0005)
+  }
+})
+
+test_that("general-population utility by age and sex comes from the NICE DSU file named in the parameter table, for every age from 55 to 100 (test 11)", {
+  parameter_table <- read_parameter_csv()
+  csv_row <- parameter_table[parameter_table$name == "general_population_utility", ]
+  expect_equal(nrow(csv_row), 1)
+  expect_match(csv_row$source, "Alava")
+  expect_match(csv_row$source, "NICE DSU")
+  expect_equal(csv_row$distribution, "fixed")
+
+  utility <- load_test_parameters()$general_population_utility
+  in_model <- utility[match(55:100, utility$age), ]
+  expect_equal(in_model$age, 55:100)
+  for (sex in c("female", "male")) {
+    expect_true(all(in_model[[sex]] > 0 & in_model[[sex]] < 1), info = sex)
+  }
+
+  # Hernández Alava, Pudney and Wailoo (2022), Table 1: expected EQ-5D-3L by
+  # age and sex, HSE 2014 columns, to 3 decimal places. Table 1 also gives
+  # 0.672 for women aged 90, which is the DSU file's value at 89; the file gives
+  # 0.666 at 90. Recomputing from the report's appendix coefficients gives 0.665
+  # at 90, close to the file, so the file is taken as correct and that value is
+  # not checked here.
+  table_1 <- tibble::tribble(
+    ~age, ~male, ~female,
+    30,   0.923, 0.904,
+    50,   0.879, 0.859,
+    70,   0.817, 0.781,
+    90,   0.738, NA
+  )
+  for (i in seq_len(nrow(table_1))) {
+    for (sex in c("female", "male")) {
+      if (is.na(table_1[[sex]][i])) next
+      file_value <- utility[[sex]][utility$age == table_1$age[i]]
+      expect_lt(abs(file_value - table_1[[sex]][i]), 0.0005, label = paste(sex, table_1$age[i]))
+    }
   }
 })
 

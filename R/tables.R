@@ -55,7 +55,7 @@ results_table <- function(results, settings) {
     cost_total = paste0("Total costs (", costs, ")"),
     life_years_undiscounted = "Life years (undiscounted)",
     life_years_discounted = paste0("Life years (", outcomes_discounted, ")"),
-    qalys = paste0("QALYs (", outcomes_discounted, ")"),
+    qalys = paste0("QALYs (age-adjusted, ", outcomes_discounted, ")"),
     proportion_alive_at_horizon = paste0("Proportion alive at age ", settings$horizon_age)
   )
 

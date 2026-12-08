@@ -121,7 +121,11 @@ GBP per year, 2024/25 prices.
   - A larger decrement favours the new treatment, because the new treatment delays progression.
   - A threshold analysis reports the decrement at which the ICER reaches £25,000 and £35,000 per QALY.
 - **EQ-5D version:** NICE expects the EQ-5D-3L UK value set. Z-TRIAL's version is unknown (#1, question 7), and any literature value must be on the same basis.
-- **Age adjustment** (**provisional**): multiplicative. The utility in state $s$ at age $a$ is $u_s(a) = u_s \times \mathrm{norm}(a) / \mathrm{norm}(55)$, where $\mathrm{norm}$ is the general-population EQ-5D-3L utility for England by age and sex (NICE DSU; Hernández Alava et al., 2022), weighted 50% female (#1, question 8). The values are taken from the published source.
+- **Age adjustment** (**provisional**): multiplicative. The utility in state $s$ at age $a$ is $u_s(a) = u_s \times \mathrm{norm}(a) / \mathrm{norm}(55)$, where $\mathrm{norm}$ is the general-population utility: EQ-5D-3L for England by age and sex (NICE DSU; Hernández Alava et al., 2022), weighted 50% female (#1, question 8).
+  - **Source.** The Health Survey for England 2014 estimates, which the DSU report recommends, by single year of age from 16 to 101. They are read from the DSU's published file (sheet "Expected EQ-5D-3L"), kept unchanged as `data/nice-dsu-eq-5d-3l-by-age-and-sex.xls`, which the parameter table names and cites. The report's Table 1 gives 0.672 for women aged 90, but the file gives 0.666, and 0.672 at 89. Recomputing from the report's appendix coefficients gives 0.665 at 90, so the file is used as published.
+  - The general-population utility is held constant within each year of age, as the life table is (section 3.4). With monthly cycles, each cycle falls within one year of age, so the first 12 months have no adjustment.
+  - The share of women is a parameter, `proportion_female`, set to 0.5 until #1 answers question 8. It is provisional, not a placeholder: it awaits a fact from Z-TRIAL, not a value with no source.
+  - Age adjustment changes QALYs only. With the general-population utility flat across age, every result equals the unadjusted base case. In the base case it lowers incremental QALYs from 0.173 to 0.167, raising the ICER from £84,574 to £87,627 per QALY. Decided on 2026-12-08 ([#6](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/6)).
 - **Adverse events:** no adverse events or loss of utility while on treatment are modelled, because the pack has no data. This is a limitation.
 
 ## 6. Accumulating costs and outcomes
@@ -143,7 +147,7 @@ GBP per year, 2024/25 prices.
 | Health care costs, Sick and Sicker | Gamma, matched to mean and SE |
 | Sick utility | Beta, matched to mean and SE |
 
-- **Fixed:** acquisition and standard care drug costs (no uncertainty reported), monitoring cost (placeholder), Sicker utility decrement (placeholder), age, life table, age-adjustment values and discount rates.
+- **Fixed:** acquisition and standard care drug costs (no uncertainty reported), monitoring cost (placeholder), Sicker utility decrement (placeholder), age, share of women, life table, age-adjustment values and discount rates.
 - Sampling $\log \lambda$ and $\log \gamma$ independently would overstate uncertainty, so they are sampled together.
 - 5,000 runs with a fixed seed, and a convergence plot of the running mean incremental net benefit.
 - The deterministic base case uses point estimates.
@@ -175,12 +179,13 @@ The engine (transition functions, cohort trace, accumulation of costs and QALYs)
 8. **Parameters:** every value in `data/parameters.csv` that comes from the handover matches `handover/parameters.xlsx`. The only placeholders allowed are the monitoring cost and the decrement, and both are flagged.
 9. **PSA draws:** sample means are close to the point estimates, and the sampled correlation of $\log \lambda$ and $\log \gamma$ is close to $-0.62$.
 10. **Threshold analyses:** putting each threshold value found back into the model reproduces its ICER (within tolerance).
+11. **Age adjustment:** with the general-population utility flat across age, QALYs equal the unadjusted QALYs and no other result changes. With known values by age, QALYs match a hand calculation from the trace. The values read from the NICE DSU file match the report's Table 1.
 
 ## 10. Implementation
 
 - Hand-written functions in base R and tidyverse. No heemod or dampack, so the team can check every line.
 - `handover/` is never edited; it is the record as received.
-- `data/parameters.csv` holds one row per parameter: value, distribution, distribution parameters, source and notes. It is written by hand from the handover, because the workbook's free-text "Uncertainty" column cannot be parsed reliably. The life table is read directly from `handover/parameters.xlsx` with readxl.
+- `data/parameters.csv` holds one row per parameter: value, distribution, distribution parameters, source and notes. It is written by hand from the handover, because the workbook's free-text "Uncertainty" column cannot be parsed reliably. The life table is read directly from `handover/parameters.xlsx` with readxl, and the general-population utility directly from the NICE DSU's file in `data/`.
 - Layout:
   - `R/` for functions
   - `tests/testthat/` for tests
