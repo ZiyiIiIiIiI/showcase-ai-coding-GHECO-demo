@@ -81,14 +81,22 @@ The hazard ratio for progression is 0.65 (95% CI 0.48 to 0.88), from the Z-TRIAL
 For a cycle running from $t$ to $t + \Delta$, at age $a$, each possible exit $k$ from a state has a cumulative hazard $\Lambda_k$:
 
 - Progression: $\Lambda_{\mathrm{prog}} = \mathrm{HR} \, [H_0(t + \Delta) - H_0(t)]$, with $\mathrm{HR} = 1$ where the treatment effect does not apply.
-- Discontinuation: $\Lambda_{\mathrm{disc}} = r \Delta$.
+- Discontinuation: $\Lambda_{\mathrm{disc}} = r \Delta$, or 0 after the first 12 months with discontinuation in year 1 only.
 - Death: $\Lambda_{\mathrm{death}} = \mathrm{HR}_{\mathrm{death}} \, \mu(a) \, \Delta$.
 
-The probability of leaving by exit $k$ is
+Progression and death are changes in health, and they compete. The probability of leaving by health exit $k$ is
 
 $$p_k = \frac{\Lambda_k}{\sum_j \Lambda_j} \left(1 - e^{-\sum_j \Lambda_j}\right)$$
 
-At most one transition happens per cycle, which is a negligible approximation with monthly cycles. Converting each exit to a probability separately and then adding them, or applying them one after another, is not used.
+where $j$ runs over the health exits from the state. Discontinuation changes treatment, not health. It applies to those still in Sick on new treatment at the end of the cycle, who move to Sick off new treatment with probability $1 - e^{-\Lambda_{\mathrm{disc}}}$. Of those who start the cycle in Sick on new treatment, the proportion discontinuing is
+
+$$p_{\mathrm{disc}} = e^{-(\Lambda_{\mathrm{prog}} + \Lambda_{\mathrm{death}})} \left(1 - e^{-\Lambda_{\mathrm{disc}}}\right)$$
+
+so the proportion leaving Sick on new treatment is $1 - e^{-(\Lambda_{\mathrm{prog}} + \Lambda_{\mathrm{disc}} + \Lambda_{\mathrm{death}})}$.
+
+At most one change in health happens per cycle, which is a negligible approximation with monthly cycles. Converting each exit to a probability separately and then adding them, or applying the health exits one after another, is not used.
+
+**Amended on 2026-12-08** ([#4](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/4)). At first, discontinuation was a third exit competing with progression and death. That stops anyone who discontinues in a cycle from progressing or dying in that cycle, so the new-treatment strategy gained health from discontinuation alone. With the treatment HR set to 1, it gained 0.008 undiscounted life years over the standard-care strategy, so test 3 could not hold. With HR 0.65 and on-treatment application, its gain was 0.196 life years, 5% above the exact continuous-time solution (0.187). Applied after the health exits, discontinuation gives identical health outcomes in both strategies with HR 1, and a gain of 0.188 life years, within 1% of the exact solution. Solving each cycle exactly (a matrix exponential) was rejected because it is more code for the team to check, for little extra accuracy.
 
 ## 4. Costs
 
@@ -161,7 +169,7 @@ The engine (transition functions, cohort trace, accumulation of costs and QALYs)
 3. **No effect:** with the treatment HR set to 1, both strategies give identical life years and QALYs.
 4. **No discontinuation:** with the discontinuation rate set to 0, on-treatment and ITT application give identical results. Otherwise ITT gives at least as many QALYs.
 5. **Mortality alone:** with progression switched off, survival in Sick matches the life table with HR 2.0, calculated separately in the test.
-6. **Competing risks:** one cycle's exit probabilities add up to $1 - e^{-\sum_j \Lambda_j}$.
+6. **Competing risks:** in one cycle, the proportion leaving a state is $1 - e^{-\sum \Lambda}$, summed over all its exits (progression, discontinuation and death from Sick on new treatment), and the exits are split as in section 3.5.
 7. **Discounting:** a 0% rate reproduces the undiscounted totals.
 8. **Parameters:** every value in `data/parameters.csv` that comes from the handover matches `handover/parameters.xlsx`. The only placeholders allowed are the monitoring cost and the decrement, and both are flagged.
 9. **PSA draws:** sample means are close to the point estimates, and the sampled correlation of $\log \lambda$ and $\log \gamma$ is close to $-0.62$.

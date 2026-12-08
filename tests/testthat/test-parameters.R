@@ -4,6 +4,8 @@
 # "Parameters" sheet.
 workbook_labels <- c(
   start_age = "Age at entry",
+  treatment_effect_hr = "Hazard ratio for progression, new treatment vs standard care",
+  discontinuation_probability_12_months = "Stopped the new treatment within 12 months",
   hr_death_sick = "Hazard ratio for death, Sick vs general population",
   hr_death_sicker = "Hazard ratio for death, Sicker vs general population"
 )
@@ -14,7 +16,7 @@ paper_parameters <- c(
 )
 
 # Rows that record a modelling decision rather than a value from the handover.
-modelling_choices <- c("progression_baseline")
+modelling_choices <- c("progression_baseline", "discontinuation_hazard")
 
 test_that("the parameter table has one row per parameter with every required column", {
   parameter_table <- read_parameter_csv()
@@ -43,6 +45,7 @@ test_that("the loader refuses a value that is not a number, unless the row's uni
 
   params <- load_test_parameters()
   expect_identical(params$progression_baseline, "weibull")
+  expect_identical(params$discontinuation_hazard, "constant")
 })
 
 test_that("every row is checked against the workbook or the paper, or is a modelling choice", {
@@ -111,7 +114,7 @@ test_that("lognormal hazard ratios are centred on the workbook value with a log 
   workbook <- read_handover_parameters()
   lognormal_rows <- parameter_table[parameter_table$distribution == "lognormal" & parameter_table$name %in% names(workbook_labels), ]
 
-  expect_setequal(lognormal_rows$name, c("hr_death_sick", "hr_death_sicker"))
+  expect_setequal(lognormal_rows$name, c("treatment_effect_hr", "hr_death_sick", "hr_death_sicker"))
 
   for (i in seq_len(nrow(lognormal_rows))) {
     name <- lognormal_rows$name[i]
@@ -128,4 +131,22 @@ test_that("lognormal hazard ratios are centred on the workbook value with a log 
     expect_lt(abs(lognormal_rows$dist_param_1[i] - log(as.numeric(workbook_row$Value))), 0.00005)
     expect_lt(abs(lognormal_rows$dist_param_2[i] - log_se_from_ci), 0.0005)
   }
+})
+
+test_that("12-month discontinuation is beta distributed on the workbook's count of patients", {
+  parameter_table <- read_parameter_csv()
+  workbook <- read_handover_parameters()
+  workbook_row <- workbook[workbook$Parameter == workbook_labels[["discontinuation_probability_12_months"]], ]
+
+  # The workbook's Uncertainty column reads "54 of 300 patients".
+  expect_match(workbook_row$Uncertainty, "^[0-9]+ of [0-9]+ patients$")
+  count <- regmatches(workbook_row$Uncertainty, regexec("^([0-9]+) of ([0-9]+) patients$", workbook_row$Uncertainty))[[1]]
+  discontinued <- as.numeric(count[2])
+  patients <- as.numeric(count[3])
+
+  csv_row <- parameter_table[parameter_table$name == "discontinuation_probability_12_months", ]
+  expect_equal(csv_row$distribution, "beta")
+  expect_equal(csv_row$dist_param_1, discontinued)
+  expect_equal(csv_row$dist_param_2, patients - discontinued)
+  expect_equal(as.numeric(csv_row$value), discontinued / patients)
 })
