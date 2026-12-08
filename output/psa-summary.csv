@@ -1,0 +1,18 @@
+result,description,mean,lower_95,upper_95
+cost_new_treatment_strategy,"Total costs, new-treatment strategy (GBP, discounted at 3.5%)",98084.04174486673,83330.02291186088,115340.96115041565
+cost_standard_care_strategy,"Total costs, standard-care strategy (GBP, discounted at 3.5%)",83378.99474966925,68132.14613492595,101787.24762647915
+life_years_undiscounted_new_treatment_strategy,"Life years, new-treatment strategy (undiscounted)",15.58065461336824,14.26213056315893,16.971347666860055
+life_years_undiscounted_standard_care_strategy,"Life years, standard-care strategy (undiscounted)",15.392710525108079,14.026824732859094,16.80532145861702
+life_years_discounted_new_treatment_strategy,"Life years, new-treatment strategy (discounted at 3.5%)",11.52931194667708,10.803207455322147,12.271574673606747
+life_years_discounted_standard_care_strategy,"Life years, standard-care strategy (discounted at 3.5%)",11.412176088078057,10.657168765392395,12.182579358155651
+qalys_new_treatment_strategy,"QALYs, new-treatment strategy (age-adjusted, discounted at 3.5%)",7.0396279558421275,6.428669407513649,7.656278439431619
+qalys_standard_care_strategy,"QALYs, standard-care strategy (age-adjusted, discounted at 3.5%)",6.873375380131089,6.275332582416548,7.492020143917754
+incremental_cost,"Incremental costs (GBP, discounted at 3.5%)",14705.04699519748,12372.872778204637,17200.818653028153
+incremental_life_years_undiscounted,Incremental life years (undiscounted),0.18794408826016262,0.05080932526699727,0.3553380352048879
+incremental_life_years_discounted,Incremental life years (discounted at 3.5%),0.11713585859902331,0.03158822095363756,0.22104120742848668
+incremental_qalys,"Incremental QALYs (age-adjusted, discounted at 3.5%)",0.16625257571103907,0.04821304954107928,0.2878111256842124
+net_monetary_benefit_25000,"Incremental net monetary benefit at GBP 25,000 per QALY (GBP)",-10548.732602421502,-14378.70835882631,-6877.772754153693
+net_monetary_benefit_35000,"Incremental net monetary benefit at GBP 35,000 per QALY (GBP)",-8886.206845311111,-13719.631267361552,-4337.730304756362
+icer,ICER of the means: mean incremental costs over mean incremental QALYs (GBP per QALY gained),88450.04014106876,,
+probability_cost_effective_25000,"Probability that the new-treatment strategy is cost-effective at GBP 25,000 per QALY: the share of runs with incremental net monetary benefit above 0",0,,
+probability_cost_effective_35000,"Probability that the new-treatment strategy is cost-effective at GBP 35,000 per QALY: the share of runs with incremental net monetary benefit above 0",0,,

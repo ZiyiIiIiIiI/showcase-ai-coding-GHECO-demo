@@ -96,3 +96,50 @@ print_rounded_table(threshold_analyses, c(
   "parameter", "threshold", "search_from", "search_to", "result", "icer_at_search_from", "icer_at_search_to"
 ))
 message("Wrote output/threshold-analyses.csv")
+
+# PSA: 5,000 runs with a fixed seed, the defaults of run_psa() (decisions
+# record, section 7). Each run samples the parameters that have a distribution
+# and holds every other parameter at its point value, the placeholders
+# included.
+message("\nRunning the PSA: 5,000 model runs, which takes a few minutes.")
+psa <- run_psa(params, settings)
+readr::write_csv(psa, "output/psa-runs.csv")
+
+thresholds <- settings$cost_effectiveness_thresholds
+psa_summary <- psa_summary_table(psa, settings)
+readr::write_csv(psa_summary, "output/psa-summary.csv", na = "")
+
+# The acceptability curve from GBP 0 to GBP 50,000 per QALY in GBP 500 steps
+acceptability <- acceptability_curve(psa, seq(0, 50000, by = 500))
+readr::write_csv(acceptability, "output/acceptability-curve.csv")
+
+ggplot2::ggsave(
+  "output/cost-effectiveness-plane.png",
+  plot_cost_effectiveness_plane(psa, thresholds),
+  width = 8, height = 5, dpi = 150,
+  device = ragg::agg_png
+)
+ggplot2::ggsave(
+  "output/acceptability-curve.png",
+  plot_acceptability_curve(acceptability, thresholds),
+  width = 8, height = 5, dpi = 150,
+  device = ragg::agg_png
+)
+ggplot2::ggsave(
+  "output/psa-convergence.png",
+  plot_psa_convergence(psa, thresholds),
+  width = 8, height = 6, dpi = 150,
+  device = ragg::agg_png
+)
+
+message(
+  "\nPSA summary, over ", format(nrow(psa), big.mark = ","), " runs. Means, with 2.5th and 97.5th percentiles.",
+  "\nThe PSA holds the placeholders at their values (",
+  paste0(placeholders, " = ", vapply(params[placeholders], format, character(1)), collapse = "; "),
+  "), so every result rests on them, as in the base case."
+)
+print_rounded_table(psa_summary, c("description", "mean", "lower_95", "upper_95"))
+message(
+  "Wrote output/psa-runs.csv, output/psa-summary.csv, output/acceptability-curve.csv,",
+  "\noutput/cost-effectiveness-plane.png, output/acceptability-curve.png and output/psa-convergence.png"
+)

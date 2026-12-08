@@ -115,6 +115,83 @@ threshold_analyses_table <- function(params, settings, searches, placeholders) {
   with_placeholder_dependence(make_table, params, placeholders)
 }
 
+#' PSA summary table
+#'
+#' Takes the PSA runs from `run_psa()` and the settings they were run with, and
+#' summarises them, one row per result:
+#'
+#' - each strategy's total costs, life years and QALYs, the increments and the
+#'   incremental net monetary benefit at each cost-effectiveness threshold, as
+#'   the `mean` over runs and the 2.5th and 97.5th percentiles (`lower_95`,
+#'   `upper_95`);
+#' - the ICER of the means: mean incremental costs over mean incremental QALYs,
+#'   in `mean`;
+#' - the probability that the new-treatment strategy is cost-effective at each
+#'   threshold, from `acceptability_curve()`, in `mean`.
+#'
+#' The PSA holds the placeholders at their values, so the results rest on them
+#' as in the base case. The table has no `depends_on_placeholder` column,
+#' because tracing it would mean running the whole PSA again for each
+#' placeholder.
+psa_summary_table <- function(psa, settings) {
+  costs <- paste0("GBP, discounted at ", 100 * settings$discount_rate_costs, "%")
+  outcomes_discounted <- paste0("discounted at ", 100 * settings$discount_rate_qalys, "%")
+  qalys <- paste0("age-adjusted, ", outcomes_discounted)
+  thresholds <- settings$cost_effectiveness_thresholds
+  per_qaly <- paste0("GBP ", format(thresholds, big.mark = ",", trim = TRUE), " per QALY")
+
+  # One result for each strategy, as in "QALYs, new-treatment strategy
+  # (age-adjusted, discounted at 3.5%)", named as its column in the PSA runs
+  strategy_names <- c(new_treatment_strategy = "new-treatment strategy", standard_care_strategy = "standard-care strategy")
+  by_strategy <- function(column_stem, result, qualifier) {
+    stats::setNames(
+      paste0(result, ", ", strategy_names, " (", qualifier, ")"),
+      paste0(column_stem, "_", names(strategy_names))
+    )
+  }
+
+  # Results summarised by their mean and 95% interval over runs
+  summarised <- c(
+    by_strategy("cost", "Total costs", costs),
+    by_strategy("life_years_undiscounted", "Life years", "undiscounted"),
+    by_strategy("life_years_discounted", "Life years", outcomes_discounted),
+    by_strategy("qalys", "QALYs", qalys),
+    incremental_cost = paste0("Incremental costs (", costs, ")"),
+    incremental_life_years_undiscounted = "Incremental life years (undiscounted)",
+    incremental_life_years_discounted = paste0("Incremental life years (", outcomes_discounted, ")"),
+    incremental_qalys = paste0("Incremental QALYs (", qalys, ")"),
+    stats::setNames(
+      paste0("Incremental net monetary benefit at ", per_qaly, " (GBP)"),
+      net_monetary_benefit_column(thresholds)
+    )
+  )
+
+  runs <- unname(as.list(psa[names(summarised)]))
+  means_and_intervals <- tibble::tibble(
+    result = names(summarised),
+    description = unname(summarised),
+    mean = vapply(runs, mean, numeric(1)),
+    lower_95 = vapply(runs, stats::quantile, numeric(1), probs = 0.025, names = FALSE),
+    upper_95 = vapply(runs, stats::quantile, numeric(1), probs = 0.975, names = FALSE)
+  )
+
+  icer <- tibble::tibble(
+    result = "icer",
+    description = "ICER of the means: mean incremental costs over mean incremental QALYs (GBP per QALY gained)",
+    mean = mean(psa$incremental_cost) / mean(psa$incremental_qalys)
+  )
+
+  probabilities <- tibble::tibble(
+    result = paste0("probability_cost_effective_", format(thresholds, scientific = FALSE, trim = TRUE)),
+    description = paste0("Probability that the new-treatment strategy is cost-effective at ", per_qaly,
+                         ": the share of runs with incremental net monetary benefit above 0"),
+    mean = acceptability_curve(psa, thresholds)$new_treatment_strategy
+  )
+
+  # The ICER and the probabilities have no interval, so those are NA
+  dplyr::bind_rows(means_and_intervals, icer, probabilities)
+}
+
 # Adds `depends_on_placeholder` to the table that `make_table(params)` builds:
 # for each row, the placeholders it rests on, with their values, as in
 # "cost_new_treatment_monitoring = 0; sicker_utility_decrement = 0.2". It is

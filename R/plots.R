@@ -170,6 +170,175 @@ plot_weibull_check <- function(km, params) {
     figure_theme()
 }
 
+# Colours of the PSA figures. Each shows a single series, the new-treatment
+# strategy against the standard-care strategy, in Okabe-Ito blue, the colour of
+# Sick on new treatment in the cohort trace (above 3:1 contrast on white).
+# Reference lines and their labels are grey, and each is labelled directly, so
+# none needs a legend.
+psa_colour <- "#0072B2"
+reference_colour <- "#666666"
+
+# Pounds with thousands separators, as in -£12,500
+label_pounds <- scales::label_currency(prefix = "£")
+
+#' Plot the cost-effectiveness plane
+#'
+#' Takes the PSA runs from `run_psa()` and the cost-effectiveness thresholds,
+#' and shows each run's incremental QALYs and costs (the new-treatment strategy
+#' against the standard-care strategy), their mean, and a line through the
+#' origin for each threshold. Runs below a line are cost-effective at that
+#' threshold.
+plot_cost_effectiveness_plane <- function(psa, thresholds) {
+  means <- tibble::tibble(
+    incremental_qalys = mean(psa$incremental_qalys),
+    incremental_cost = mean(psa$incremental_cost)
+  )
+
+  # The plane always shows the origin, where the threshold lines start
+  qaly_range <- range(c(0, psa$incremental_qalys))
+  threshold_lines <- tibble::tibble(
+    threshold = thresholds,
+    x = qaly_range[1], xend = qaly_range[2],
+    y = thresholds * qaly_range[1], yend = thresholds * qaly_range[2],
+    label = paste0(label_pounds(thresholds), " per QALY")
+  )
+
+  ggplot2::ggplot(psa, ggplot2::aes(x = incremental_qalys, y = incremental_cost)) +
+    ggplot2::geom_hline(yintercept = 0, colour = "#999999", linewidth = 0.4) +
+    ggplot2::geom_vline(xintercept = 0, colour = "#999999", linewidth = 0.4) +
+    ggplot2::geom_point(colour = psa_colour, alpha = 0.25, size = 0.9, stroke = 0) +
+    ggplot2::geom_segment(
+      data = threshold_lines,
+      ggplot2::aes(x = x, xend = xend, y = y, yend = yend),
+      colour = reference_colour, linewidth = 0.5, linetype = "dashed"
+    ) +
+    # Each label sits just past the end of its line, to the right of every run
+    ggplot2::geom_text(
+      data = threshold_lines,
+      ggplot2::aes(x = xend, y = yend, label = label),
+      hjust = -0.05, vjust = 0.5, size = 3.2, colour = reference_colour
+    ) +
+    # A white ring keeps the mean clear of the runs around it
+    ggplot2::geom_point(data = means, size = 3.6, colour = "white") +
+    ggplot2::geom_point(data = means, size = 2.4, colour = "#191919") +
+    ggplot2::geom_text(
+      data = means, label = "Mean",
+      hjust = -0.3, vjust = 1.4, size = 3.2, colour = "#191919"
+    ) +
+    # Room on the right for the threshold labels
+    ggplot2::scale_x_continuous(name = "Incremental QALYs", expand = ggplot2::expansion(mult = c(0.03, 0.2))) +
+    ggplot2::scale_y_continuous(name = "Incremental costs", labels = label_pounds, expand = ggplot2::expansion(mult = 0.03)) +
+    ggplot2::expand_limits(x = 0, y = 0) +
+    ggplot2::labs(
+      title = "Cost-effectiveness plane",
+      subtitle = paste0(
+        "New-treatment strategy against standard-care strategy: ", format(nrow(psa), big.mark = ","),
+        " PSA runs. Costs and QALYs are discounted."
+      ),
+      caption = "Runs below a dashed line are cost-effective at that threshold. All data and sources are fictional."
+    ) +
+    figure_theme()
+}
+
+#' Plot the cost-effectiveness acceptability curve
+#'
+#' Takes the acceptability curve from `acceptability_curve()` and the
+#' cost-effectiveness thresholds, and shows the probability that the
+#' new-treatment strategy is cost-effective at each threshold, with a reference
+#' line and its probability at each cost-effectiveness threshold. The
+#' probability for the standard-care strategy is 1 minus this, and is in the
+#' curve's table.
+plot_acceptability_curve <- function(curve, thresholds) {
+  at_thresholds <- curve[match(thresholds, curve$threshold), ]
+  if (anyNA(at_thresholds$threshold)) {
+    stop("The acceptability curve has no value at every cost-effectiveness threshold.")
+  }
+  at_thresholds$label <- paste0(
+    scales::label_percent(accuracy = 0.1)(at_thresholds$new_treatment_strategy),
+    " at ", label_pounds(at_thresholds$threshold)
+  )
+
+  ggplot2::ggplot(curve, ggplot2::aes(x = threshold, y = new_treatment_strategy)) +
+    ggplot2::geom_vline(xintercept = thresholds, colour = reference_colour, linewidth = 0.5, linetype = "dashed") +
+    ggplot2::geom_line(colour = psa_colour, linewidth = 0.8, lineend = "round", linejoin = "round") +
+    ggplot2::geom_point(data = at_thresholds, size = 3.6, colour = "white") +
+    ggplot2::geom_point(data = at_thresholds, size = 2.4, colour = psa_colour) +
+    # Each label sits at the top of its reference line, to its right, clear of
+    # the curve and of the other label
+    ggplot2::geom_text(
+      data = at_thresholds, ggplot2::aes(y = 1, label = label),
+      hjust = -0.05, vjust = 1, size = 3.2, colour = reference_colour
+    ) +
+    ggplot2::scale_x_continuous(
+      name = "Cost-effectiveness threshold (per QALY gained)",
+      breaks = seq(0, 50000, by = 10000),
+      labels = label_pounds,
+      # Room on the right for the last tick label
+      expand = ggplot2::expansion(mult = c(0.01, 0.03))
+    ) +
+    ggplot2::scale_y_continuous(
+      name = "Probability the new-treatment strategy\nis cost-effective",
+      limits = c(0, 1),
+      breaks = seq(0, 1, by = 0.2),
+      labels = scales::label_percent(),
+      expand = ggplot2::expansion(mult = 0.01)
+    ) +
+    ggplot2::labs(
+      title = "Cost-effectiveness acceptability curve",
+      subtitle = "New-treatment strategy against standard-care strategy, from the PSA runs",
+      caption = "All data and sources are fictional."
+    ) +
+    figure_theme()
+}
+
+#' Plot the convergence of the PSA
+#'
+#' Takes the PSA runs from `run_psa()` and the cost-effectiveness thresholds,
+#' and shows the running mean of the incremental net monetary benefit at each
+#' threshold over the runs, one panel per threshold, with a reference line at
+#' its mean over all runs. A line that has settled on its reference line shows
+#' that more runs would not change the mean.
+plot_psa_convergence <- function(psa, thresholds) {
+  panel_labels <- paste0("Incremental net monetary benefit at ", label_pounds(thresholds), " per QALY")
+  running_means <- dplyr::bind_rows(lapply(seq_along(thresholds), function(i) {
+    net_monetary_benefit <- psa[[net_monetary_benefit_column(thresholds[i])]]
+    tibble::tibble(
+      panel = panel_labels[i],
+      run = psa$run,
+      running_mean = cumsum(net_monetary_benefit) / seq_along(net_monetary_benefit)
+    )
+  }))
+  running_means$panel <- factor(running_means$panel, levels = panel_labels)
+
+  final_means <- running_means[running_means$run == max(running_means$run), ]
+  final_means$label <- paste0("Mean of all runs: ", label_pounds(round(final_means$running_mean)))
+
+  ggplot2::ggplot(running_means, ggplot2::aes(x = run, y = running_mean)) +
+    ggplot2::geom_hline(
+      data = final_means, ggplot2::aes(yintercept = running_mean),
+      colour = reference_colour, linewidth = 0.5, linetype = "dashed"
+    ) +
+    ggplot2::geom_line(colour = psa_colour, linewidth = 0.6, lineend = "round", linejoin = "round") +
+    ggplot2::geom_text(
+      data = final_means, ggplot2::aes(label = label),
+      hjust = 1, vjust = -0.8, size = 3.2, colour = reference_colour
+    ) +
+    ggplot2::facet_wrap(ggplot2::vars(panel), ncol = 1, scales = "free_y") +
+    ggplot2::scale_x_continuous(
+      name = "Number of PSA runs",
+      labels = scales::label_comma(),
+      # Room on the right for the last tick label
+      expand = ggplot2::expansion(mult = c(0.01, 0.03))
+    ) +
+    ggplot2::scale_y_continuous(name = "Running mean", labels = label_pounds) +
+    ggplot2::labs(
+      title = "Convergence of the PSA",
+      subtitle = "Running mean over the PSA runs, new-treatment strategy against standard-care strategy",
+      caption = "Each panel has its own vertical scale. All data and sources are fictional."
+    ) +
+    figure_theme()
+}
+
 # The look shared by every figure
 figure_theme <- function() {
   ggplot2::theme_minimal(base_size = 11) +

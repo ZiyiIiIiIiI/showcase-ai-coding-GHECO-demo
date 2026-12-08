@@ -73,6 +73,51 @@ test_that("the loader refuses a value that is not a number, unless the row's uni
   expect_s3_class(params$general_population_utility, "data.frame")
 })
 
+test_that("the loader refuses a distribution the PSA cannot sample, naming the row", {
+  original_lines <- readLines(project_path("data", "parameters.csv"))
+
+  # Each case changes one line of the table: its pattern, its replacement and
+  # the error expected
+  cases <- list(
+    list("^utility_sick,0.74,EQ-5D index,beta,", "utility_sick,0.74,EQ-5D index,normal,",
+         "'utility_sick' has the distribution 'normal'"),
+    list("^(cost_health_care_sick,2000,\"GBP per year, 2024/25 prices\",gamma,2000),200,", "\\1,,",
+         "'cost_health_care_sick' has the distribution 'gamma' but not both"),
+    # Sampled jointly, but with no partner
+    list("^hr_death_sick,2.0,hazard ratio,lognormal,", "hr_death_sick,2.0,hazard ratio,bivariate_lognormal,",
+         "'hr_death_sick' has the distribution 'bivariate_lognormal' but no partner"),
+    # One of the Weibull pair fixed, so it would no longer be sampled jointly
+    list("^progression_weibull_gamma,1.40,none,bivariate_lognormal,", "progression_weibull_gamma,1.40,none,fixed,",
+         "'progression_weibull_gamma' is sampled together with"),
+    list("^progression_weibull_log_correlation,-0.62,", "progression_weibull_log_correlation,-6.2,",
+         "'progression_weibull_log_correlation' is a correlation"),
+    list("^proportion_female,", "distributions,",
+         "'distributions' is reserved")
+  )
+
+  # The edited table sits beside a copy of the general-population utility file
+  # it names, so that only the edit can make loading fail
+  edited_folder <- tempfile()
+  dir.create(edited_folder)
+  on.exit(unlink(edited_folder, recursive = TRUE))
+  file.copy(project_path("data", "nice-dsu-eq-5d-3l-by-age-and-sex.xls"), edited_folder)
+  edited_file <- file.path(edited_folder, "parameters.csv")
+
+  writeLines(original_lines, edited_file)
+  expect_no_error(load_parameters(edited_file, project_path("handover", "parameters.xlsx")))
+
+  for (case in cases) {
+    edited_lines <- sub(case[[1]], case[[2]], original_lines)
+    expect_false(identical(edited_lines, original_lines), info = case[[1]])
+
+    writeLines(edited_lines, edited_file)
+    expect_error(
+      load_parameters(edited_file, project_path("handover", "parameters.xlsx")),
+      case[[3]], fixed = TRUE, info = case[[1]]
+    )
+  }
+})
+
 test_that("every row is checked against its source, or is a modelling choice or working assumption", {
   parameter_table <- read_parameter_csv()
 
