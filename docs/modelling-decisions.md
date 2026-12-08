@@ -1,6 +1,6 @@
 # Z-TRIAL cost-utility model: modelling decisions
 
-> All data and sources are fictional.
+> All data and sources are fictional, except the general-population EQ-5D-3L values from the NICE DSU, used to adjust utilities for age.
 
 This document records every modelling decision taken from the handover pack (`handover/`), with the reason and the source for each. It is the record Meve asked for ("make the choice you think is right and write down why"), and it will become the methods section of the steering-committee report. Terms follow [`GLOSSARY.md`](../GLOSSARY.md).
 

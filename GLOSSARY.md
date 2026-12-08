@@ -1,6 +1,6 @@
 # Z-TRIAL cost-utility analysis
 
-The economic evaluation of the new treatment for progressive disease Z against standard care, built from the Z-TRIAL handover pack. All data and sources are fictional.
+The economic evaluation of the new treatment for progressive disease Z against standard care, built from the Z-TRIAL handover pack. All data and sources are fictional, except the general-population EQ-5D-3L values from the NICE DSU, used to adjust utilities for age.
 
 ## Language
 

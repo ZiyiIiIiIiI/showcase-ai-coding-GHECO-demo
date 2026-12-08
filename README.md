@@ -1,8 +1,22 @@
 # Z-TRIAL cost-utility model
 
-> All data and sources are fictional.
+> All data and sources are fictional, except the general-population EQ-5D-3L values from the NICE DSU, used to adjust utilities for age.
 
 A cohort state-transition model comparing the new-treatment strategy with the standard-care strategy for progressive disease Z, built from the handover pack in `handover/`. Every modelling choice and its reason is in [`docs/modelling-decisions.md`](docs/modelling-decisions.md), and the names used in code and outputs are defined in [`GLOSSARY.md`](GLOSSARY.md).
+
+## About this repository
+
+This repository is the worked example for a talk on coding with an AI agent. It follows one piece of work from start to finish: a cost-utility model built from an inherited handover pack. The model, tests, analyses and report were written with Claude Code, working from GitHub issues, one pull request per issue.
+
+To follow the work in order:
+
+1. [`handover/`](handover/): the handover pack as received.
+2. Issue [#1](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/1): the questions for the PI, ranked by how much each moves the ICER, and the PI's answers. It stays open because two answers will come after the steering committee meets.
+3. [`docs/modelling-decisions.md`](docs/modelling-decisions.md) and [`docs/adr/`](docs/adr/): each modelling choice and its reason.
+4. Issue [#2](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/2): the spec, split into issues #3 to #9, with #15 and #16 following from the PI's answers.
+5. The [merged pull requests](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/pulls?q=is%3Apr+is%3Amerged), one per issue: what changed, the test evidence and the risk of merging each.
+6. [`report/z-trial-cua.html`](report/z-trial-cua.html): the report to the steering committee, rendered (download it and open it in a browser). Its orange "To write" boxes are left on purpose. The framing and wording for the committee need human judgement, so the report has every table and figure, and each box lists the numbers to draw on, but not the text.
+7. [`CLAUDE.md`](CLAUDE.md) and [`docs/agents/`](docs/agents/): how the agent is set up to use the issue tracker, the triage labels and the glossary.
 
 ## Running the model
 
@@ -36,6 +50,7 @@ From a terminal in the project folder, the same steps are `Rscript -e "renv::res
   - `cost-effectiveness-plane.png`: each PSA run's incremental QALYs and costs, with their mean and the two thresholds;
   - `acceptability-curve.png` and `acceptability-curve.csv`: the probability that each strategy is cost-effective, from £0 to £50,000 per QALY in £500 steps. The figure shows the new-treatment strategy;
   - `psa-convergence.png`: the running mean of the incremental net monetary benefit at £25,000 and £35,000 per QALY over the PSA runs.
+- `report/z-trial-cua.qmd`: the steering-committee report. It reads every number and figure from `output/` and the parameter table, so run `analysis/run-model.R` first; it stops if `output/` was written with other placeholder values than the parameter table holds now. Render it with the Quarto bundled in Positron (open the file and use Preview), which is not on PATH. `report/helpers.R` holds its number formats, the marks for results that rest on a placeholder, and its tables. `report/z-trial-cua.html` is the rendered report, kept in the repository so that it can be read without R; render it again after any change to `output/` or the report.
 - `handover/`: the handover pack as received. Never edited.
 
 ## The parameter table
