@@ -51,7 +51,8 @@ with $\lambda = 0.080$ and $\gamma = 1.40$. These values reproduce the reported 
 - Deaths were censored in the paper, so $h_0$ is the hazard of progression among people still alive (cause-specific). That is what a model with its own death transition needs, so no adjustment is made.
 - $\lambda$ is not the `scale` argument of R's `pweibull()`; that would be $\lambda^{-1/\gamma} \approx 6.08$. The hazard is coded directly from the formula above.
 - The Weibull is used for the whole 45-year horizon, well beyond Z-COHORT's 10 years of follow-up (median 3.9). Alternative distributions cannot be tested because the extract reports only the Weibull, and the Gompertz AIC was only 2.5 higher. The PI will not ask the authors for the other models' parameters, because the Weibull had the lowest AIC and fitted the Z-COHORT curve well (#1, question 5). The untested alternatives are a limitation, named in the report.
-- The PI has supplied the Z-TRIAL control-arm Kaplan–Meier curve for time to progression, up to 4.5 years (#1, question 4). It is used for a visual check of the Weibull only ([#16](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/16)).
+- **Checked against Z-TRIAL.** The PI supplied the Kaplan–Meier estimates of time to progression for the 300 patients in the Z-TRIAL control arm, on standard care, every 0.5 years up to 4.5 years (#1, question 4), transcribed in `data/z-trial-control-arm-km.csv`. Patients were randomised at diagnosis, and deaths before progression were censored, as in Z-COHORT, so the estimates are directly comparable with $S_0(t) = \exp(-\lambda t^{\gamma})$. At the point estimates of $\lambda$ and $\gamma$, the Weibull lies inside the 95% CI at all nine time points after 0. It is above the Kaplan–Meier estimate at some time points and below it at others. The largest gap is 2.7 percentage points, at 4 years (57.3% against 60.0%). The plot and the table are `output/weibull-check.png` and `output/weibull-check.csv`. This is a visual check only: the Weibull stays the base case, and no parameter or result changes. Checked on 2026-12-08 ([#16](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/16)).
+  - The check covers only the first 4.5 years, and only 37 patients were still at risk at 4.5 years. Beyond that, and beyond Z-COHORT's 10 years of follow-up, the extrapolation rests on the Weibull alone. Alternative distributions remain untested (#1, question 5).
 
 ### 3.2 Treatment effect
 
@@ -157,6 +158,7 @@ GBP per year, 2024/25 prices.
 ## 8. Analyses and outputs
 
 - **Deterministic base case:** total costs, life years, QALYs, increments, ICER and net monetary benefit; the cohort trace; the proportion alive at age 100.
+- **Weibull check:** the Z-COHORT Weibull against the Z-TRIAL control-arm Kaplan–Meier estimates, as a plot and a table (section 3.1).
 - **Scenarios:**
   - ITT application of the treatment effect.
   - Discontinuation in year 1 only.
@@ -184,6 +186,7 @@ The engine (transition functions, cohort trace, accumulation of costs and QALYs)
 9. **PSA draws:** sample means are close to the point estimates, and the sampled correlation of $\log \lambda$ and $\log \gamma$ is close to $-0.62$.
 10. **Threshold analyses:** putting each threshold value found back into the model reproduces its ICER (within tolerance).
 11. **Age adjustment:** with the general-population utility flat across age, QALYs equal the unadjusted QALYs and no other result changes. With known values by age, QALYs match a hand calculation from the trace. The values read from the NICE DSU file match the report's Table 1.
+12. **Weibull check:** the Kaplan–Meier estimates in `data/z-trial-control-arm-km.csv` match the PI's reply (#1, question 4). The comparison takes the Weibull from the parameter set, and reports whether it lies inside each 95% CI.
 
 ## 10. Implementation
 

@@ -39,6 +39,10 @@ _Avoid_: intervention arm, treatment arm
 Standard care alone.
 _Avoid_: comparator arm, control arm
 
+**Z-TRIAL control arm**:
+The 300 Z-TRIAL patients randomised to standard care alone. It is a source of evidence, not the Standard-care strategy, which is the modelled cohort.
+_Avoid_: standard-care arm
+
 **Discontinuation**:
 Leaving the new treatment while still Sick, for any reason. The protocol stop at progression is not discontinuation; it is part of progression.
 _Avoid_: stopping, dropout, withdrawal
