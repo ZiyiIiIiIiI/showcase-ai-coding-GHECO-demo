@@ -159,8 +159,10 @@ GBP per year, 2024/25 prices.
   - ITT application of the treatment effect.
   - Discontinuation in year 1 only.
 - **Threshold analyses** (deterministic, at £25,000 and £35,000 per QALY):
-  - The Sicker utility decrement, searched from 0 to 0.74. If there is no crossing in that range, the output says so.
-  - The annual monitoring cost.
+  - The Sicker utility decrement, searched from 0 to 0.74, the Sick utility, where Sicker utility reaches 0. A larger decrement favours the new treatment, so the value found is the smallest decrement at which the new treatment is cost-effective.
+  - The annual monitoring cost, searched from £0 to £10,000 a year, above the acquisition cost of the new treatment itself. Monitoring only adds costs, so if the ICER already exceeds a threshold at £0 there is no crossing. The analysis script stops if the ICER at £10,000 is still below a threshold, since a crossing could then lie beyond the bound.
+  - The search finds where the incremental net monetary benefit is 0, which is where the ICER equals the threshold. Unlike the ICER, the net monetary benefit has no break where incremental QALYs pass through 0. It assumes the ICER moves one way across the range, so that there is at most one crossing. That holds for both parameters: the decrement enters QALYs, and the monitoring cost enters costs, in proportion to its value.
+  - If the ICER does not reach a threshold within the range, the output says "no crossing", never a number, and gives the ICER at each end of the range to show how far the parameter moves it. Decided on 2026-12-08 ([#7](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/7)).
 - **PSA:** mean results, the cost-effectiveness plane, and a cost-effectiveness acceptability curve from £0 to £50,000 per QALY in £500 steps, with reference lines at £25,000 and £35,000 and the probability of being cost-effective at each. Also the convergence plot.
 - **Not included:** tornado diagrams and one-way sensitivity analyses, because they were not requested.
 - **Steering-committee report:** includes a provisional assumptions table listing each open #1 item, its working assumption and how much it moves the ICER. #1 is checked again before the report is sent.

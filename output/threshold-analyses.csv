@@ -1,0 +1,5 @@
+parameter,description,threshold,search_from,search_to,crossing,value,icer_at_search_from,icer_at_search_to,result,depends_on_placeholder
+sicker_utility_decrement,Sicker utility decrement: the smallest at which the new treatment is cost-effective,25000,0,0.74,FALSE,,177853.14908165715,36977.456470977915,no crossing,cost_new_treatment_monitoring = 0
+sicker_utility_decrement,Sicker utility decrement: the smallest at which the new treatment is cost-effective,35000,0,0.74,FALSE,,177853.14908165715,36977.456470977915,no crossing,cost_new_treatment_monitoring = 0
+cost_new_treatment_monitoring,New treatment monitoring cost (GBP per year): the largest at which the new treatment is cost-effective,25000,0,10000,FALSE,,87626.71059470974,262585.6061631945,no crossing,sicker_utility_decrement = 0.2
+cost_new_treatment_monitoring,New treatment monitoring cost (GBP per year): the largest at which the new treatment is cost-effective,35000,0,10000,FALSE,,87626.71059470974,262585.6061631945,no crossing,sicker_utility_decrement = 0.2
