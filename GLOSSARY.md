@@ -56,6 +56,9 @@ Applying the treatment effect to everyone Sick in the new-treatment strategy, wh
 
 ### Outcomes
 
+**General-population utility**:
+The mean EQ-5D-3L utility of the general population of England at a given age, weighted by the share of women. Utilities are adjusted for age by multiplying them by the general-population utility at the current age over that at the start age.
+
 **Sicker utility decrement**:
 The difference in utility between Sick and Sicker. Sicker utility is Sick utility minus this decrement.
 _Avoid_: disutility of progression

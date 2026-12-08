@@ -22,6 +22,7 @@ From a terminal in the project folder, the same steps are `Rscript -e "renv::res
 
 - `R/`: the model's functions. `run_model()` in `R/model.R` is the model run: it returns the cohort trace, the totals for each strategy and the incremental results. `default_settings()` beside it lists its settings (treatment-effect application, discontinuation pattern, cycle length, horizon, discount rates for costs and for QALYs, and the cost-effectiveness thresholds). `load_parameters()` in `R/parameters.R` builds its parameter set.
 - `data/parameters.csv`: the parameter table, written by hand from the handover pack.
+- `data/nice-dsu-eq-5d-3l-by-age-and-sex.xls`: the general-population EQ-5D-3L by age and sex used to adjust utilities for age, as published by the NICE DSU (Hernández Alava et al., 2022). Kept unchanged.
 - `tests/testthat/`: the test suite.
 - `analysis/run-model.R`: runs the analyses and writes to `output/`:
   - `cohort-trace.png` and `cohort-trace.csv`: the cohort trace of each strategy;
@@ -35,8 +36,8 @@ From a terminal in the project folder, the same steps are `Rscript -e "renv::res
 | Column | Content |
 |---|---|
 | `name` | The name used in code |
-| `value` | The point estimate used in the deterministic run. Must be a number, except in rows whose unit is `name` (the progression baseline and the discontinuation hazard), which name the function to use |
-| `unit` | Unit of `value`, or `name` |
+| `value` | The point estimate used in the deterministic run. Must be a number, except in rows whose unit is `name` (the progression baseline and the discontinuation hazard), which name the function to use, and the row whose unit is `file` (the general-population utility), which names the file in `data/` its values are read from |
+| `unit` | Unit of `value`, `name` or `file` |
 | `distribution` | How the parameter is sampled in the PSA: `fixed`, `beta`, `gamma`, `lognormal` or `bivariate_lognormal` (its log is sampled from a bivariate normal together with its partner's, using the correlation row) |
 | `dist_param_1`, `dist_param_2` | For `beta`: the two shape parameters (for a proportion, the number of patients with and without the event; for a utility, matched to its mean and SE). For `gamma`: the mean and SE, to which the PSA matches the shape and scale. For `lognormal` and `bivariate_lognormal`: the mean and SE on the log scale. Blank for `fixed` |
 | `source` | Where the value comes from |

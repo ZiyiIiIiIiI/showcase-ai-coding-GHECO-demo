@@ -3,7 +3,9 @@
 # values, closed-form sums or a hand calculation from the trace in the test.
 
 # Costs and utilities set in the test, so that the expected totals below are
-# written from known values rather than read from the parameter table.
+# written from known values rather than read from the parameter table. The
+# general-population utility is held flat across age (at different values for
+# women and men), so utilities are not adjusted for age.
 with_known_costs_and_utilities <- function(params) {
   params$cost_new_treatment_acquisition <- 6000
   params$cost_new_treatment_monitoring <- 150
@@ -12,7 +14,7 @@ with_known_costs_and_utilities <- function(params) {
   params$cost_health_care_sicker <- 9500
   params$utility_sick <- 0.74
   params$sicker_utility_decrement <- 0.20
-  params
+  with_general_population_utility(params, female = function(age) 0.80, male = function(age) 0.85)
 }
 
 # Nobody progresses or dies, so everyone stays in their starting state for the
@@ -21,6 +23,15 @@ nobody_progresses_or_dies <- function(params) {
   params$progression_weibull_lambda <- 0
   params$hr_death_sick <- 0
   params$hr_death_sicker <- 0
+  params
+}
+
+# General-population utility set in the test for every age the model reaches,
+# from functions of age for women and men, so that the expected age adjustment
+# below is written from known values rather than read from the NICE DSU file.
+with_general_population_utility <- function(params, female, male) {
+  ages <- 55:100
+  params$general_population_utility <- tibble::tibble(age = ages, female = female(ages), male = male(ages))
   params
 }
 
@@ -98,6 +109,117 @@ test_that("each cost accrues in its own states, discounted at the rate for costs
     expect_equal(totals$qalys, 0.74 * years_for_qalys, tolerance = 1e-12)
     expect_equal(totals$life_years_discounted, years_for_qalys, tolerance = 1e-12)
   }
+})
+
+test_that("utility is adjusted for age: each year counts the general-population utility at that age over that at the start age, weighted by the share of women (test 11)", {
+  params <- nobody_progresses_or_dies(load_test_parameters())
+  params$discontinuation_probability_12_months <- 0
+  params$utility_sick <- 0.74
+  params$proportion_female <- 0.3
+  params <- with_general_population_utility(
+    params,
+    female = function(age) 0.90 - 0.006 * (age - 55),
+    male = function(age) 0.95 - 0.004 * (age - 55)
+  )
+  results <- run_model(params, settings_with(discount_rate_costs = 0, discount_rate_qalys = 0))
+
+  # Everyone stays Sick from 55 to 100: a whole year at each age from 55 to 99,
+  # with the general-population utility held at its value for that age.
+  ages <- 55:99
+  general_population <- 0.3 * (0.90 - 0.006 * (ages - 55)) + 0.7 * (0.95 - 0.004 * (ages - 55))
+  expected_qalys <- 0.74 * sum(general_population / general_population[ages == 55])
+
+  for (strategy in c("new_treatment", "standard_care")) {
+    totals <- totals_for(results, strategy)
+    expect_equal(totals$qalys, expected_qalys, tolerance = 1e-12, info = strategy)
+    # Age adjustment changes QALYs only
+    expect_equal(totals$life_years_undiscounted, 45, tolerance = 1e-12, info = strategy)
+  }
+})
+
+# Years spent in the states given, summed from the trace by the trapezoidal rule
+# over monthly cycles, each discounted at the rate from its midpoint and scaled
+# by `weight` (one value per cycle).
+discounted_years <- function(trace, states, rate, weight = 1) {
+  occupancy <- rowSums(as.matrix(trace[, states]))
+  n <- length(occupancy)
+  midpoint <- (trace$time_since_diagnosis[-n] + trace$time_since_diagnosis[-1]) / 2
+  sum((occupancy[-n] + occupancy[-1]) / 2 / 12 * (1 + rate)^-midpoint * weight)
+}
+
+sick_states <- c("sick_on_new_treatment", "sick_off_new_treatment")
+
+test_that("with the general-population utility flat across age, QALYs are unadjusted, and age adjustment changes nothing but QALYs (test 11)", {
+  params <- load_test_parameters()
+  params$utility_sick <- 0.74
+  params$sicker_utility_decrement <- 0.20
+  flat <- with_general_population_utility(params, female = function(age) 0.80, male = function(age) 0.85)
+
+  for (application in c("on_treatment", "itt")) {
+    settings <- settings_with(treatment_effect_application = application)
+    adjusted <- run_model(params, settings)
+    unadjusted <- run_model(flat, settings)
+    expect_identical(adjusted$trace, unadjusted$trace)
+
+    unadjusted_qalys <- c(new_treatment = NA_real_, standard_care = NA_real_)
+    for (strategy in c("new_treatment", "standard_care")) {
+      label <- paste(application, strategy)
+      trace <- trace_for(unadjusted, strategy)
+      unadjusted_totals <- totals_for(unadjusted, strategy)
+      adjusted_totals <- totals_for(adjusted, strategy)
+
+      # Sick utility 0.74 and Sicker utility 0.54 throughout, discounted at 3.5%
+      unadjusted_qalys[[strategy]] <- 0.74 * discounted_years(trace, sick_states, 0.035) +
+        0.54 * discounted_years(trace, "sicker", 0.035)
+      expect_equal(unadjusted_totals$qalys, unadjusted_qalys[[strategy]], tolerance = 1e-12, info = label)
+
+      # The general-population utility in the NICE DSU file falls with age
+      expect_lt(adjusted_totals$qalys, unadjusted_totals$qalys, label = label)
+      expect_equal(dplyr::select(adjusted_totals, -qalys), dplyr::select(unadjusted_totals, -qalys), info = label)
+    }
+
+    # Incremental results: only QALYs and the results built on them change
+    expect_equal(unadjusted$incremental$qalys, unadjusted_qalys[["new_treatment"]] - unadjusted_qalys[["standard_care"]],
+                 tolerance = 1e-12, info = application)
+    built_on_qalys <- c("qalys", "icer", "net_monetary_benefit_25000", "net_monetary_benefit_35000")
+    expect_equal(adjusted$incremental[setdiff(names(adjusted$incremental), built_on_qalys)],
+                 unadjusted$incremental[setdiff(names(unadjusted$incremental), built_on_qalys)], info = application)
+  }
+})
+
+test_that("age adjustment applies to the utility of every living state, held constant within each year of age and discounted with it (test 11)", {
+  params <- load_test_parameters()
+  params$utility_sick <- 0.74
+  params$sicker_utility_decrement <- 0.20
+  params$proportion_female <- 0.3
+  params <- with_general_population_utility(
+    params,
+    female = function(age) 0.90 - 0.006 * (age - 55),
+    male = function(age) 0.95 - 0.004 * (age - 55)
+  )
+  results <- run_model(params)
+
+  # Age adjustment of each monthly cycle, from the completed age at its start
+  completed_age <- 55 + (0:539) %/% 12
+  general_population <- function(age) 0.3 * (0.90 - 0.006 * (age - 55)) + 0.7 * (0.95 - 0.004 * (age - 55))
+  adjustment <- general_population(completed_age) / general_population(55)
+
+  for (strategy in c("new_treatment", "standard_care")) {
+    trace <- trace_for(results, strategy)
+    expect_equal(
+      totals_for(results, strategy)$qalys,
+      0.74 * discounted_years(trace, sick_states, 0.035, adjustment) +
+        0.54 * discounted_years(trace, "sicker", 0.035, adjustment),
+      tolerance = 1e-12, info = strategy
+    )
+  }
+})
+
+test_that("a general-population utility missing for an age the model reaches stops the run", {
+  params <- load_test_parameters()
+  params$general_population_utility <- params$general_population_utility[params$general_population_utility$age <= 80, ]
+
+  expect_error(run_model(params), "There is no general-population utility for age 81")
 })
 
 test_that("with both discount rates at 0%, discounted totals equal undiscounted totals (test 7)", {

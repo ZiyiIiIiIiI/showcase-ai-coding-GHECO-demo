@@ -62,8 +62,8 @@ choose_by_name <- function(choices, name, what) {
 #'   (`cost_new_treatment_acquisition`, `cost_new_treatment_monitoring`,
 #'   `cost_standard_care_drugs`, `cost_health_care_sick`,
 #'   `cost_health_care_sicker`) and in total (`cost_total`), life years
-#'   undiscounted and discounted, discounted QALYs, and the proportion of the
-#'   cohort alive at the horizon age.
+#'   undiscounted and discounted, QALYs (discounted and adjusted for age), and
+#'   the proportion of the cohort alive at the horizon age.
 #' - `incremental`: one row, the new-treatment strategy minus the standard-care
 #'   strategy for each cost, life years and QALYs, then the ICER (incremental
 #'   costs over incremental QALYs) and the incremental net monetary benefit at
@@ -180,9 +180,9 @@ annual_costs_by_state <- function(params) {
   )
 }
 
-# Utility in each health state (decisions record, section 5): Sick utility in
-# both Sick states, and Sicker utility is Sick utility minus the Sicker utility
-# decrement.
+# Utility in each health state at the start age (decisions record, section 5):
+# Sick utility in both Sick states, and Sicker utility is Sick utility minus
+# the Sicker utility decrement.
 state_utilities <- function(params) {
   state_values(
     sick_on_new_treatment = params$utility_sick,
@@ -191,13 +191,47 @@ state_utilities <- function(params) {
   )
 }
 
+# Age adjustment of utility at each age (decisions record, section 5): the
+# utility of every health state is multiplied by the general-population utility
+# at that age over that at the start age. The general-population utility
+# weights the values for women and men by the share of women. Like the life
+# table, it is held constant within each year of age.
+utility_age_adjustment <- function(age, params) {
+  weighted_by_sex <- function(age) {
+    utility_of <- function(sex) {
+      value_at_completed_age(age, params$general_population_utility, sex, "general-population utility")
+    }
+    params$proportion_female * utility_of("female") + (1 - params$proportion_female) * utility_of("male")
+  }
+  weighted_by_sex(age) / weighted_by_sex(params$start_age)
+}
+
+# The value in a table by single year of age (such as the life table) at each
+# age, held constant within each year of age: 56.4 uses the value for 56.
+value_at_completed_age <- function(age, table, column, description) {
+  # Ages are built from cycle number times cycle length, so a whole-year age can
+  # land a rounding error below the whole number.
+  completed_age <- floor(age + 1e-9)
+  row <- match(completed_age, table$age)
+  if (anyNA(row)) {
+    stop("There is no ", description, " for age ",
+         paste(unique(completed_age[is.na(row)]), collapse = ", "), ".")
+  }
+  table[[column]][row]
+}
+
 # Costs by category, life years and QALYs for one strategy, from its occupancy
 # of each health state at the start of each cycle and at the end of the last.
-# Costs and QALYs are discounted; life years are given both ways.
+# Costs and QALYs are discounted; life years are given both ways. QALYs are
+# adjusted for age.
 strategy_totals <- function(occupancy, cycle_start, params, settings) {
   years_undiscounted <- time_in_states(occupancy, cycle_start, settings$cycle_length, discount_rate = 0)
   years_for_costs <- time_in_states(occupancy, cycle_start, settings$cycle_length, settings$discount_rate_costs)
   years_for_qalys <- time_in_states(occupancy, cycle_start, settings$cycle_length, settings$discount_rate_qalys)
+  age_adjusted_years_for_qalys <- time_in_states(
+    occupancy, cycle_start, settings$cycle_length, settings$discount_rate_qalys,
+    weight = utility_age_adjustment(params$start_age + cycle_start, params)
+  )
 
   costs <- drop(annual_costs_by_state(params) %*% years_for_costs[health_states])
 
@@ -206,7 +240,7 @@ strategy_totals <- function(occupancy, cycle_start, params, settings) {
     cost_total = sum(costs),
     life_years_undiscounted = sum(years_undiscounted[living_states]),
     life_years_discounted = sum(years_for_qalys[living_states]),
-    qalys = sum(state_utilities(params) * years_for_qalys[health_states]),
+    qalys = sum(state_utilities(params) * age_adjusted_years_for_qalys[health_states]),
     proportion_alive_at_horizon = sum(occupancy[nrow(occupancy), living_states])
   )
 }
@@ -214,12 +248,14 @@ strategy_totals <- function(occupancy, cycle_start, params, settings) {
 # Years the cohort spends in each health state over the horizon. The half-cycle
 # (trapezoidal) correction averages each state's occupancy at the start and end
 # of each cycle, and each cycle is discounted from its midpoint, using exact
-# time in years since diagnosis (decisions record, section 6).
-time_in_states <- function(occupancy, cycle_start, cycle_length, discount_rate) {
+# time in years since diagnosis (decisions record, section 6). `weight`, one
+# value per cycle, scales each cycle's years, such as by the age adjustment of
+# utility.
+time_in_states <- function(occupancy, cycle_start, cycle_length, discount_rate, weight = 1) {
   half_cycle_corrected <- (head(occupancy, -1) + tail(occupancy, -1)) / 2
   discount_factor <- (1 + discount_rate)^-(cycle_start + cycle_length / 2)
   # Multiplying the matrix by a vector with one value per cycle scales each row
-  colSums(half_cycle_corrected * cycle_length * discount_factor)
+  colSums(half_cycle_corrected * cycle_length * discount_factor * weight)
 }
 
 # Cycle number, time since diagnosis and age at the start of each cycle.

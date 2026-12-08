@@ -19,15 +19,10 @@ progression_baselines <- list(
 # General-population rate of death at each age, mu(a) = -ln(1 - q_a), with the
 # annual probability q held constant within each year of age (56.4 uses 56).
 background_mortality_rate <- function(age, life_table) {
-  # Ages are built from cycle number times cycle length, so a whole-year age can
-  # land a rounding error below the whole number.
-  completed_age <- floor(age + 1e-9)
-  row <- match(completed_age, life_table$age)
-  if (anyNA(row)) {
-    stop("The life table has no annual probability of death for age ",
-         paste(unique(completed_age[is.na(row)]), collapse = ", "), ".")
-  }
-  -log1p(-life_table$annual_death_probability[row])
+  annual_death_probability <- value_at_completed_age(
+    age, life_table, "annual_death_probability", "annual probability of death in the life table"
+  )
+  -log1p(-annual_death_probability)
 }
 
 # Hazards of discontinuation for patients Sick on new treatment, chosen by name
