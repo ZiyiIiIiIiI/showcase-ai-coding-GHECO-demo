@@ -30,11 +30,27 @@ background_mortality_rate <- function(age, life_table) {
   -log1p(-life_table$annual_death_probability[row])
 }
 
-progression_cumulative_hazard <- function(params) {
-  baseline <- params$progression_baseline
-  if (!is.character(baseline) || length(baseline) != 1 || !baseline %in% names(progression_baselines)) {
-    stop("Unknown progression baseline '", format(baseline), "'. Known baselines: ",
-         paste(names(progression_baselines), collapse = ", "), ".")
+# Hazards of discontinuation for patients Sick on new treatment, chosen by name
+# through the `discontinuation_hazard` parameter. Each entry takes the parameter
+# set and returns the cumulative hazard of discontinuation D(t).
+#
+# To add a time-varying rate, add an entry here and its parameter rows to
+# data/parameters.csv, then set `discontinuation_hazard` to its name.
+discontinuation_hazards <- list(
+  # A constant rate from the proportion who discontinued within 12 months,
+  # r = -ln(1 - p12), so that 1 - exp(-D(1)) reproduces that proportion.
+  constant = function(params) {
+    rate <- -log1p(-params$discontinuation_probability_12_months)
+    function(t) rate * t
   }
-  progression_baselines[[baseline]](params)
+)
+
+progression_cumulative_hazard <- function(params) {
+  baseline <- choose_by_name(progression_baselines, params$progression_baseline, "progression baseline")
+  baseline(params)
+}
+
+discontinuation_cumulative_hazard <- function(params) {
+  hazard <- choose_by_name(discontinuation_hazards, params$discontinuation_hazard, "discontinuation hazard")
+  hazard(params)
 }

@@ -20,7 +20,7 @@ From a terminal in the project folder, the same steps are `Rscript -e "renv::res
 
 ## Layout
 
-- `R/`: the model's functions. `run_model()` in `R/model.R` is the model run; `load_parameters()` in `R/parameters.R` builds its parameter set.
+- `R/`: the model's functions. `run_model()` in `R/model.R` is the model run, and `default_settings()` beside it lists its settings (treatment-effect application, discontinuation pattern, cycle length and horizon). `load_parameters()` in `R/parameters.R` builds its parameter set.
 - `data/parameters.csv`: the parameter table, written by hand from the handover pack.
 - `tests/testthat/`: the test suite.
 - `analysis/run-model.R`: runs the analyses and writes to `output/`.
@@ -33,10 +33,10 @@ From a terminal in the project folder, the same steps are `Rscript -e "renv::res
 | Column | Content |
 |---|---|
 | `name` | The name used in code |
-| `value` | The point estimate used in the deterministic run. Must be a number, except in rows whose unit is `name` (such as the progression baseline) |
+| `value` | The point estimate used in the deterministic run. Must be a number, except in rows whose unit is `name` (the progression baseline and the discontinuation hazard), which name the function to use |
 | `unit` | Unit of `value`, or `name` |
-| `distribution` | How the parameter is sampled in the PSA: `fixed`, `lognormal` or `bivariate_lognormal` (its log is sampled from a bivariate normal together with its partner's, using the correlation row) |
-| `dist_param_1`, `dist_param_2` | For `lognormal` and `bivariate_lognormal`: the mean and SE on the log scale. Blank for `fixed` |
+| `distribution` | How the parameter is sampled in the PSA: `fixed`, `beta`, `lognormal` or `bivariate_lognormal` (its log is sampled from a bivariate normal together with its partner's, using the correlation row) |
+| `dist_param_1`, `dist_param_2` | For `beta`: the two shape parameters (for a proportion, the number of patients with and without the event). For `lognormal` and `bivariate_lognormal`: the mean and SE on the log scale. Blank for `fixed` |
 | `source` | Where the value comes from |
 | `notes` | How the value was derived, and anything a reader needs to use it correctly |
 | `placeholder` | `TRUE` if the value is a working assumption with no source yet |
