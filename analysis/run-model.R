@@ -30,6 +30,22 @@ ggplot2::ggsave(
 )
 message("Wrote output/cohort-trace.png and output/cohort-trace.csv")
 
+# Weibull check: the Z-COHORT Weibull against the Z-TRIAL control-arm
+# Kaplan–Meier estimates (decisions record, section 3.1). A visual check only:
+# no parameter or result depends on it.
+control_arm_km <- read_control_arm_km()
+weibull_check <- weibull_check_table(control_arm_km, params)
+readr::write_csv(weibull_check, "output/weibull-check.csv", na = "")
+ggplot2::ggsave(
+  "output/weibull-check.png",
+  plot_weibull_check(control_arm_km, params),
+  width = 8, height = 5, dpi = 150,
+  device = ragg::agg_png
+)
+message("\nWeibull check. Proportions not yet progressed; the CI is not reported at year 0.")
+print_rounded_table(weibull_check, names(weibull_check))
+message("Wrote output/weibull-check.png and output/weibull-check.csv")
+
 # Base case: deterministic results at the point estimates, with each result
 # that rests on a placeholder labelled with it
 base_case <- base_case_table(params, settings, placeholders)
