@@ -20,13 +20,15 @@ From a terminal in the project folder, the same steps are `Rscript -e "renv::res
 
 ## Layout
 
-- `R/`: the model's functions. `run_model()` in `R/model.R` is the model run: it returns the cohort trace, the totals for each strategy and the incremental results. `default_settings()` beside it lists its settings (treatment-effect application, discontinuation pattern, cycle length, horizon, discount rates for costs and for QALYs, and the cost-effectiveness thresholds). `load_parameters()` in `R/parameters.R` builds its parameter set.
+- `R/`: the model's functions. `run_model()` in `R/model.R` is the model run: it returns the cohort trace, the totals for each strategy and the incremental results. `default_settings()` beside it lists its settings (treatment-effect application, discontinuation pattern, cycle length, horizon, discount rates for costs and for QALYs, and the cost-effectiveness thresholds). `load_parameters()` in `R/parameters.R` builds its parameter set. `threshold_search()` in `R/analyses.R` finds the value of one parameter at which the ICER equals a threshold, or reports that there is no crossing; `scenario_settings()` beside it defines the scenarios.
 - `data/parameters.csv`: the parameter table, written by hand from the handover pack.
 - `data/nice-dsu-eq-5d-3l-by-age-and-sex.xls`: the general-population EQ-5D-3L by age and sex used to adjust utilities for age, as published by the NICE DSU (Hernández Alava et al., 2022). Kept unchanged.
 - `tests/testthat/`: the test suite.
 - `analysis/run-model.R`: runs the analyses and writes to `output/`:
   - `cohort-trace.png` and `cohort-trace.csv`: the cohort trace of each strategy;
-  - `base-case.csv`: the deterministic base case. Its `depends_on_placeholder` column names each placeholder that a result rests on, with its value.
+  - `base-case.csv`: the deterministic base case. Its `depends_on_placeholder` column names each placeholder that a result rests on, with its value. So does the same column in the next two tables;
+  - `scenarios.csv`: the base case beside the ITT application and year-1-only discontinuation scenarios, with each strategy's costs and QALYs, the increments, the ICER, the net monetary benefit and the change in the ICER from the base case;
+  - `threshold-analyses.csv`: the Sicker utility decrement and the annual monitoring cost at which the ICER reaches £25,000 and £35,000 per QALY. Its `result` column reads "no crossing" when the ICER does not reach the threshold within the search range, and the ICER at each end of the range shows how far the parameter moves it.
 - `handover/`: the handover pack as received. Never edited.
 
 ## The parameter table

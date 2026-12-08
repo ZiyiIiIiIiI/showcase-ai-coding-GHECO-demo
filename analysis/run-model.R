@@ -15,6 +15,7 @@ for (model_file in list.files("R", pattern = "[.]R$", full.names = TRUE)) {
 
 params <- load_parameters()
 settings <- default_settings()
+placeholders <- read_placeholders()
 results <- run_model(params, settings)
 
 dir.create("output", showWarnings = FALSE)
@@ -31,8 +32,51 @@ message("Wrote output/cohort-trace.png and output/cohort-trace.csv")
 
 # Base case: deterministic results at the point estimates, with each result
 # that rests on a placeholder labelled with it
-base_case <- base_case_table(params, settings, read_placeholders())
+base_case <- base_case_table(params, settings, placeholders)
 readr::write_csv(base_case, "output/base-case.csv", na = "")
 message("\nBase case. Results with an entry under depends_on_placeholder rest on a value with no source yet.")
 print_results_table(base_case)
 message("Wrote output/base-case.csv")
+
+# Scenarios: the base case beside each scenario, each a model run with one
+# setting changed
+scenarios <- scenarios_table(params, settings, placeholders)
+readr::write_csv(scenarios, "output/scenarios.csv", na = "")
+message("\nScenarios. Costs and QALYs are discounted; ICERs are in GBP per QALY gained.")
+print_rounded_table(scenarios, c(
+  "description", "incremental_cost", "incremental_qalys", "icer", "icer_change_from_base_case",
+  net_monetary_benefit_column(settings$cost_effectiveness_thresholds)
+))
+message("Wrote output/scenarios.csv")
+
+# Threshold analyses, at each cost-effectiveness threshold (decisions record,
+# section 8):
+# - the Sicker utility decrement, from 0 up to the Sick utility (0.74), where
+#   Sicker utility reaches 0;
+# - the annual monitoring cost, from GBP 0 up to GBP 10,000 a year, above the
+#   acquisition cost of the new treatment itself. The check below stops the
+#   run if that is not wide enough to bracket every threshold.
+monitoring_cost_bound <- 10000
+threshold_searches <- list(
+  sicker_utility_decrement = c(0, params$utility_sick),
+  cost_new_treatment_monitoring = c(0, monitoring_cost_bound)
+)
+threshold_analyses <- threshold_analyses_table(params, settings, threshold_searches, placeholders)
+
+# Monitoring costs only add costs, so at the upper bound the ICER must be
+# above every threshold. If it is not, a crossing could lie beyond the bound.
+# Reading the ICER this way assumes the new treatment gains QALYs, as it does
+# in every analysis here; with a QALY loss, a higher ICER would be better.
+monitoring_searches <- threshold_analyses[threshold_analyses$parameter == "cost_new_treatment_monitoring", ]
+if (any(monitoring_searches$icer_at_search_to < monitoring_searches$threshold)) {
+  stop("At a monitoring cost of GBP ", format(monitoring_cost_bound, big.mark = ","),
+       " a year the ICER is still below a threshold: raise monitoring_cost_bound.")
+}
+
+readr::write_csv(threshold_analyses, "output/threshold-analyses.csv", na = "")
+message("\nThreshold analyses. 'no crossing' means the ICER does not reach the threshold anywhere in the search range;",
+        "\nthe ICER at each end of the range shows how far the parameter moves it.")
+print_rounded_table(threshold_analyses, c(
+  "parameter", "threshold", "search_from", "search_to", "result", "icer_at_search_from", "icer_at_search_to"
+))
+message("Wrote output/threshold-analyses.csv")
