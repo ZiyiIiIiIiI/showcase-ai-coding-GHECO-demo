@@ -4,7 +4,7 @@
 
 This document records every modelling decision taken from the handover pack (`handover/`), with the reason and the source for each. It is the record Meve asked for ("make the choice you think is right and write down why"), and it will become the methods section of the steering-committee report. Terms follow [`GLOSSARY.md`](../GLOSSARY.md).
 
-Items marked **Provisional** rest on working assumptions awaiting confirmation in [#1](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/1). Decided on 2026-12-06.
+Items marked **Provisional** rest on working assumptions awaiting confirmation in [#1](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/1). Decided on 2026-12-06. Items marked **Confirmed** were confirmed by the PI's answers on #1, recorded on 2026-12-08 and kept as received in `handover/replies/pi-reply.md`.
 
 ## 1. Decision problem
 
@@ -50,24 +50,25 @@ with $\lambda = 0.080$ and $\gamma = 1.40$. These values reproduce the reported 
 
 - Deaths were censored in the paper, so $h_0$ is the hazard of progression among people still alive (cause-specific). That is what a model with its own death transition needs, so no adjustment is made.
 - $\lambda$ is not the `scale` argument of R's `pweibull()`; that would be $\lambda^{-1/\gamma} \approx 6.08$. The hazard is coded directly from the formula above.
-- The Weibull is used for the whole 45-year horizon, well beyond Z-COHORT's 10 years of follow-up (median 3.9). Alternative distributions cannot be tested because the extract reports only the Weibull, and the Gompertz AIC was only 2.5 higher. The other models' parameters have been requested from the authors (#1, question 5). A Z-TRIAL control-arm Kaplan–Meier curve, if one exists, would be used for a visual check only (#1, question 4).
+- The Weibull is used for the whole 45-year horizon, well beyond Z-COHORT's 10 years of follow-up (median 3.9). Alternative distributions cannot be tested because the extract reports only the Weibull, and the Gompertz AIC was only 2.5 higher. The PI will not ask the authors for the other models' parameters, because the Weibull had the lowest AIC and fitted the Z-COHORT curve well (#1, question 5). The untested alternatives are a limitation, named in the report.
+- The PI has supplied the Z-TRIAL control-arm Kaplan–Meier curve for time to progression, up to 4.5 years (#1, question 4). It is used for a visual check of the Weibull only ([#16](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/16)).
 
 ### 3.2 Treatment effect
 
 The hazard ratio for progression is 0.65 (95% CI 0.48 to 0.88), from the Z-TRIAL primary analysis. It is applied to the hazard, never to a probability: $h_1(t) = \mathrm{HR} \times h_0(t)$.
 
-- **Provisional.** How the HR is applied is a model input:
+- **Confirmed.** The HR is an on-treatment estimate: Z-TRIAL's pre-specified primary analysis censored patients when they stopped the new treatment (#1, question 1). How the HR is applied is a model input:
   - On-treatment application (base case): the HR applies only to people in Sick on new treatment.
   - ITT application (scenario): the HR applies to everyone Sick in the new-treatment strategy.
 
   See [ADR 0001](adr/0001-treatment-effect-applies-on-treatment-only.md) and #1, question 1.
-- The effect is lost at discontinuation under on-treatment application and in practice kept under ITT application. Gradual waning is not modelled.
+- The effect is lost at discontinuation under on-treatment application and in practice kept under ITT application. Gradual waning is not modelled. Z-TRIAL has no data on the effect after discontinuation, so the ITT application scenario shows the result if the full effect continues.
 - The new treatment has no direct effect on mortality. It affects death only by delaying progression.
 
 ### 3.3 Discontinuation
 
-- **Provisional.** 54 of 300 patients (18%) stopped the new treatment within 12 months (Z-TRIAL Table 3). These are taken to be discontinuations while still Sick, so stops at progression and deaths are not counted (#1, question 2).
-- **Provisional.** A constant rate, $r = -\ln(1 - 0.18) = 0.198$ per year, applies for as long as patients are Sick on new treatment (#1, question 3). Scenario: discontinuation happens in year 1 only.
+- **Confirmed.** 54 of 300 patients (18%) stopped the new treatment within 12 months (Z-TRIAL Table 3). These are discontinuations while still Sick, for any reason. Table 3 lists stops at progression and deaths in separate rows, which are not part of the 54 (#1, question 2).
+- **Provisional.** A constant rate, $r = -\ln(1 - 0.18) = 0.198$ per year, applies for as long as patients are Sick on new treatment. Z-TRIAL has reported only the first 12 months, and its later data will not be analysed before the steering committee meets. The PI asked to keep the constant rate and the scenario until then (#1, question 3). Scenario: discontinuation happens in year 1 only.
 
 ### 3.4 Mortality
 
@@ -117,14 +118,14 @@ GBP per year, 2024/25 prices.
 ## 5. Utilities
 
 - **Sick:** 0.74 (SE 0.02), from Z-TRIAL, in both Sick states.
-- **Sicker** (**provisional**): Sick utility minus the Sicker utility decrement, with a placeholder decrement of 0.20 (Sicker ≈ 0.54). A literature search has not yet been done, and #1 (question 6) asks whether the previous modeller shortlisted sources. The decrement is fixed in the PSA until there is a source.
+- **Sicker** (**provisional**): Sick utility minus the Sicker utility decrement, with a placeholder decrement of 0.20 (Sicker ≈ 0.54). A literature search has not yet been done, and the previous modeller made no shortlist (#1, question 6). The PI asked to keep the placeholder and the threshold analysis for the steering committee. The trial team will plan a literature search after the meeting, for values on the same basis as Z-TRIAL (EQ-5D-3L, UK value set). The decrement is fixed in the PSA until there is a source.
   - A larger decrement favours the new treatment, because the new treatment delays progression.
   - A threshold analysis reports the decrement at which the ICER reaches £25,000 and £35,000 per QALY.
-- **EQ-5D version:** NICE expects the EQ-5D-3L UK value set. Z-TRIAL's version is unknown (#1, question 7), and any literature value must be on the same basis.
+- **EQ-5D version** (**confirmed**): Z-TRIAL measured EQ-5D-3L, valued with the UK value set, so the Sick utility is on the basis NICE expects (#1, question 7). This matches the general-population values used for age adjustment. Any literature value for Sicker must be on the same basis.
 - **Age adjustment** (**provisional**): multiplicative. The utility in state $s$ at age $a$ is $u_s(a) = u_s \times \mathrm{norm}(a) / \mathrm{norm}(55)$, where $\mathrm{norm}$ is the general-population utility: EQ-5D-3L for England by age and sex (NICE DSU; Hernández Alava et al., 2022), weighted 50% female (#1, question 8).
   - **Source.** The Health Survey for England 2014 estimates, which the DSU report recommends, by single year of age from 16 to 101. They are read from the DSU's published file (sheet "Expected EQ-5D-3L"), kept unchanged as `data/nice-dsu-eq-5d-3l-by-age-and-sex.xls`, which the parameter table names and cites. The report's Table 1 gives 0.672 for women aged 90, but the file gives 0.666, and 0.672 at 89. Recomputing from the report's appendix coefficients gives 0.665 at 90, so the file is used as published.
   - The general-population utility is held constant within each year of age, as the life table is (section 3.4). With monthly cycles, each cycle falls within one year of age, so the first 12 months have no adjustment.
-  - The share of women is a parameter, `proportion_female`, set to 0.5 until #1 answers question 8. It is provisional, not a placeholder: it awaits a fact from Z-TRIAL, not a value with no source.
+  - The share of women is a parameter, `proportion_female`, set to 0.5 until #1 answers question 8. It is provisional, not a placeholder: it awaits a fact from Z-TRIAL, not a value with no source. The PI has since reported 58% female, and [#15](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/15) changes the value.
   - Age adjustment changes QALYs only. With the general-population utility flat across age, every result equals the unadjusted base case. In the base case it lowers incremental QALYs from 0.173 to 0.167, raising the ICER from £84,574 to £87,627 per QALY. Decided on 2026-12-08 ([#6](https://github.com/ZiyiIiIiIiI/showcase-ai-coding-GHECO-demo/issues/6)).
 - **Adverse events:** no adverse events or loss of utility while on treatment are modelled, because the pack has no data. This is a limitation.
 
